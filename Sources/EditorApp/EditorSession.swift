@@ -111,10 +111,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         // the scroll view opens at the top. Reload and recovery restore their
         // own selections independently of this initial position.
         textView.setSelectedRange(NSRange(location: 0, length: 0))
-        lineRuler = LineNumberRuler(textView: textView, snapshot: { [weak self] in
-            guard let self else { return ("", 0) }
-            return (self.textView.string, self.revision)
-        })
+        lineRuler = LineNumberRuler(textView: textView, revision: { [weak self] in self?.revision ?? 0 })
         scrollView.verticalRulerView = lineRuler
         scrollView.hasVerticalRuler = true
         scrollView.rulersVisible = true

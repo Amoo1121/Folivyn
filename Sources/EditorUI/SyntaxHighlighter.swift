@@ -101,9 +101,20 @@ public final class SyntaxHighlighter {
 
     private func clearColors(in textView: NSTextView) {
         guard !textView.hasMarkedText(), let storage = textView.textStorage else { return }
-        storage.addAttribute(.foregroundColor, value: NSColor.textColor,
-                             range: NSRange(location: 0, length: storage.length))
-        textView.typingAttributes[.foregroundColor] = NSColor.textColor
+        // Setting even an identical color invalidates the layout. Inspect
+        // the live attribute so undo or a mode change can still clear spans.
+        if storage.length > 0 {
+            let all = NSRange(location: 0, length: storage.length)
+            var range = NSRange()
+            let color = storage.attribute(.foregroundColor, at: 0, longestEffectiveRange: &range,
+                                          in: all) as? NSColor
+            if range != all || color != .textColor {
+                storage.addAttribute(.foregroundColor, value: NSColor.textColor, range: all)
+            }
+        }
+        if textView.typingAttributes[.foregroundColor] as? NSColor != .textColor {
+            textView.typingAttributes[.foregroundColor] = NSColor.textColor
+        }
     }
 
     private func apply(_ tokens: [SyntaxToken], to textView: NSTextView) {

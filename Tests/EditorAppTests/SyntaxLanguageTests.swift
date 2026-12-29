@@ -4,6 +4,39 @@ import XCTest
 
 final class SyntaxLanguageTests: XCTestCase {
     @MainActor
+    func testPlainFallbackLeavesCleanStorageAloneAndStillClearsStrayColors() throws {
+        _ = NSApplication.shared
+        let highlighter = SyntaxHighlighter()
+        let view = NSTextView(usingTextLayoutManager: true)
+        view.isRichText = false
+        view.string = String(repeating: "abc\n", count: 60_000)
+        let storage = try XCTUnwrap(view.textStorage)
+        let end = NSRange(location: storage.length - 1, length: 1)
+        highlighter.highlight(textView: view, fileURL: nil, override: .python)
+        XCTAssertTrue(highlighter.isLimited)
+        let listener = AttributeListener()
+        storage.delegate = listener
+        defer { storage.delegate = nil }
+        highlighter.highlight(textView: view, fileURL: nil, override: .python)
+        XCTAssertEqual(listener.changes, 0)
+        storage.addAttribute(.foregroundColor, value: NSColor.systemGreen, range: end)
+        XCTAssertEqual(listener.changes, 1)
+        highlighter.highlight(textView: view, fileURL: nil, override: .plainText)
+        XCTAssertEqual(color(in: view, at: end.location), .textColor)
+        XCTAssertEqual(listener.changes, 2)
+        highlighter.highlight(textView: view, fileURL: nil, override: .plainText)
+        XCTAssertEqual(listener.changes, 2)
+    }
+
+    private final class AttributeListener: NSObject, NSTextStorageDelegate {
+        private(set) var changes = 0
+        func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions,
+                         range editedRange: NSRange, changeInLength delta: Int) {
+            if editedMask.contains(.editedAttributes) { changes += 1 }
+        }
+    }
+
+    @MainActor
     func testCanonicallyEquivalentUnreportedEditRejectsOldUTF16ColorRanges() async throws {
         _ = NSApplication.shared
         let view = NSTextView(usingTextLayoutManager: true)

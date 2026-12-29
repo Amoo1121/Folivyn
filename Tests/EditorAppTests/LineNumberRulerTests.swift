@@ -4,6 +4,37 @@ import XCTest
 @testable import EditorApp
 
 final class LineNumberRulerTests: XCTestCase {
+    private final class ReadCountingTextView: NSTextView {
+        var reads = 0
+        override var string: String {
+            get { reads += 1; return super.string }
+            set { super.string = newValue }
+        }
+    }
+
+    @MainActor
+    func testRapidTypingDefersTheSourceSnapshotAndDrawingOnlyChecksTheRevision() async throws {
+        _ = NSApplication.shared
+        let view = ReadCountingTextView(usingTextLayoutManager: true)
+        view.string = "hi\n"
+        var revision: UInt64 = 0
+        let ruler = LineNumberRuler(textView: view, revision: { revision })
+        view.reads = 0
+        defer { ruler.invalidate() }
+        for _ in 0..<10 {
+            revision += 1
+            ruler.refresh()
+        }
+        XCTAssertEqual(view.reads, 0)
+        try await waitUntil { ruler.displayedRevision == revision }
+        XCTAssertEqual(view.reads, 1)
+        for _ in 0..<10 {
+            _ = ruler.visibleLabels()
+            ruler.refresh()
+        }
+        XCTAssertEqual(view.reads, 1)
+    }
+
     @MainActor
     func testSessionInstalledAtZeroSizeGetsNarrowGutterAndVisibleNumbers() async throws {
         _ = NSApplication.shared
@@ -177,16 +208,17 @@ final class LineNumberRulerTests: XCTestCase {
     func testInvalidationAndOldWorkerCannotPublishStaleIndex() async throws {
         _ = NSApplication.shared
         let gate = LineIndexGate()
-        var source = "old\nline", revision: UInt64 = 1
+        var revision: UInt64 = 1
         let textView = NSTextView(usingTextLayoutManager: true)
-        let ruler = LineNumberRuler(textView: textView, snapshot: { (source, revision) }, builder: { value in
+        textView.string = "old\nline"
+        let ruler = LineNumberRuler(textView: textView, revision: { revision }, builder: { value in
             if value.hasPrefix("old") { gate.wait() }
             return try TextLineIndex.build(value, isCancelled: { false })
         })
         defer { gate.release(); ruler.invalidate() }
         ruler.refresh()
         try await waitUntil { gate.started }
-        source = "new\r\nlines\r\n"
+        textView.string = "new\r\nlines\r\n"
         revision = 2
         ruler.refresh()
         XCTAssertNil(ruler.currentIndex)
@@ -239,7 +271,7 @@ final class LineNumberRulerTests: XCTestCase {
             textView.string = source
             scrollView.documentView = textView
             window.contentView = scrollView
-            ruler = LineNumberRuler(textView: textView, snapshot: { (source, 1) })
+            ruler = LineNumberRuler(textView: textView, revision: { 1 })
             scrollView.verticalRulerView = ruler
             scrollView.hasVerticalRuler = true
             scrollView.rulersVisible = true

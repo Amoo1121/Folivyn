@@ -106,6 +106,16 @@ The same-length, identical-content case still reads all UTF-16 units. Scratch
 space is capped at 32 KiB. Tests cover changes within an editing group, equal
 length canonical equivalents and surrogate pairs split across block edges.
 
+A later test did ten rapid line-index refreshes followed by ten viewport
+queries and unchanged refreshes. The ruler requested 31 snapshots in the
+old implementation. It now reads the source once after typing pauses and
+uses only revision numbers during drawing. Plain-text mode also skips
+identical color writes while still clearing a stray color anywhere in the
+buffer. The 10 MiB edit and bitmap draw took 21.737 ms at P50, 22.973 ms
+at P95 and at most 24.878 ms over 30 runs, compared with 25.507, 26.216 and
+26.440 ms in the preceding run. Removing a duplicate window notification
+reduced the simulated synchronous dirty reads from 480 to 300 in that test.
+
 ## Opening and drawing different file shapes
 
 The same command also runs `testOpenAndDraw`. It opens a file in an

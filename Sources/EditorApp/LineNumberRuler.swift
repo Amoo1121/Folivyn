@@ -5,7 +5,6 @@ import EditorCore
 /// viewport fragments and never requests whole-file layout.
 @MainActor
 final class LineNumberRuler: NSRulerView {
-    typealias Snapshot = () -> (String, UInt64)
     typealias Builder = @Sendable (String) throws -> TextLineIndex
     struct Label: Equatable {
         let line: Int
@@ -19,17 +18,17 @@ final class LineNumberRuler: NSRulerView {
     private(set) var lastError: Error?
     var onIndexChange: (() -> Void)?
     private weak var sourceTextView: NSTextView?
-    private let snapshot: Snapshot
+    private let currentRevision: () -> UInt64
     private let builder: Builder
     private var indexTask: Task<Void, Never>?
     private var generation: UInt64 = 0
     private var pendingRevision: UInt64?
     private let labelFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
 
-    init(textView: NSTextView, snapshot: @escaping Snapshot,
+    init(textView: NSTextView, revision: @escaping () -> UInt64,
          builder: @escaping Builder = { try TextLineIndex.build($0) }) {
         sourceTextView = textView
-        self.snapshot = snapshot
+        self.currentRevision = revision
         self.builder = builder
         super.init(scrollView: textView.enclosingScrollView, orientation: .verticalRuler)
         // Since macOS 14 views do not clip by default. NSRulerView's own
@@ -61,7 +60,7 @@ final class LineNumberRuler: NSRulerView {
     /// Call for every source revision (including undo, redo and Reload). No stale
     /// index remains available for Go to Line while the replacement is pending.
     func refresh() {
-        let (source, revision) = snapshot()
+        let revision = currentRevision()
         if displayedRevision == revision, currentIndex != nil { needsDisplay = true; return }
         if pendingRevision == revision { return }
         invalidate()
@@ -70,10 +69,14 @@ final class LineNumberRuler: NSRulerView {
         let builder = self.builder
         indexTask = Task { @MainActor [weak self] in
             do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            // Materialize only the surviving revision. Asking NSTextView for
+            // its string can force a copy on the next edit to a large file.
+            guard self?.generation == request, self?.currentRevision() == revision,
+                  let source = self?.sourceTextView?.string else { return }
             let worker = Task.detached(priority: .userInitiated) { Result { try builder(source) } }
             let result = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
             guard !Task.isCancelled, let self, self.generation == request,
-                  self.snapshot().1 == revision else { return }
+                  self.currentRevision() == revision else { return }
             self.indexTask = nil
             self.pendingRevision = nil
             switch result {
@@ -100,7 +103,6 @@ final class LineNumberRuler: NSRulerView {
         displayedRevision = nil
         lastError = nil
         needsDisplay = true
-        onIndexChange?()
     }
 
     @objc private func geometryChanged(_ notification: Notification) {
@@ -127,7 +129,7 @@ final class LineNumberRuler: NSRulerView {
     /// even for pathological metrics. They limit decoration, never source edits.
     func visibleLabels(maximumFragments: Int = 2_048, maximumVisualLines: Int = 4_096) -> [Label] {
         guard maximumFragments > 0, maximumVisualLines > 0,
-              let index = currentIndex, displayedRevision == snapshot().1,
+              let index = currentIndex, displayedRevision == currentRevision(),
               let textView = sourceTextView else { return [] }
         if textView.textLayoutManager == nil {
             return horizontalLabels(in: textView, index: index, limit: min(maximumFragments, maximumVisualLines))
