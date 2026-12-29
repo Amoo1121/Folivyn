@@ -16,4 +16,18 @@ public enum LocalDocumentURL {
         guard accepts(url) else { throw DocumentFileError.invalidURL(url) }
         return url.standardizedFileURL.resolvingSymlinksInPath()
     }
+
+    /// Resolving an entire missing path can leave even its existing parent
+    /// unresolved. Keep the same spelling before and after the first save.
+    /// Exclusive exports must never follow a link at the final name.
+    public static func destination(_ url: URL, followingFinalLink: Bool = true) throws -> URL {
+        guard accepts(url) else { throw DocumentFileError.invalidURL(url) }
+        let path = url.standardizedFileURL
+        guard !path.hasDirectoryPath, !path.lastPathComponent.isEmpty else {
+            throw DocumentFileError.notRegularFile(path)
+        }
+        let directory = path.deletingLastPathComponent().resolvingSymlinksInPath()
+        let target = directory.appendingPathComponent(path.lastPathComponent, isDirectory: false)
+        return followingFinalLink ? target.resolvingSymlinksInPath() : target
+    }
 }

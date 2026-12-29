@@ -758,13 +758,10 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         panel.nameFieldStringValue = DocumentSavePanel.copyName(
             draft.originPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Untitled.txt")
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let target = url.standardizedFileURL.resolvingSymlinksInPath()
-        guard !sessions.contains(where: { $0.documentURL == target }),
-              draft.originPath.map({ URL(fileURLWithPath: $0).resolvingSymlinksInPath() }) != target else {
+        guard let export = try? DocumentOperations.prepareExport(draft, to: url, among: sessions) else {
             showMessage(L10n.text(.copyLocationTitle), L10n.text(.exportNewName))
             return
         }
-        let export = DocumentExport(text: draft.text, url: url, encoding: draft.encodingHint ?? .utf8)
         await ExportController(window: window).run(export, successMessage: L10n.text(.longLineExported)).value
     }
 

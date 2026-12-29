@@ -29,6 +29,13 @@ final class LocalDocumentURLTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["file.txt"])
     }
 
+    func testMissingDirectoryURLCannotBePublishedAsARegularFile() throws {
+        let target = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        XCTAssertThrowsError(try DocumentFile.save("test", to: target, encoding: .utf8))
+        XCTAssertThrowsError(try DocumentFile.exportCopy("test", to: target, encoding: .utf8))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
+    }
+
     func testEscapedLiteralNamesAndLocalhostStillRoundTrip() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)

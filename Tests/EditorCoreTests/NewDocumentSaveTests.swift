@@ -60,6 +60,24 @@ final class NewDocumentSaveTests: XCTestCase {
         XCTAssertEqual(try entries(), ["new.txt"])
     }
 
+    func testConfirmedMissingNameCannotFollowANewParentLink() throws {
+        let manager = FileManager.default
+        let parent = directory.appendingPathComponent("first", isDirectory: true)
+        let second = directory.appendingPathComponent("second", isDirectory: true)
+        try manager.createDirectory(at: parent, withIntermediateDirectories: false)
+        let target = try LocalDocumentURL.destination(parent.appendingPathComponent("new.txt"))
+        try manager.moveItem(at: parent, to: second)
+        try manager.createSymbolicLink(at: parent, withDestinationURL: second)
+        XCTAssertThrowsError(try DocumentFile.save("mine", toConfirmedURL: target, encoding: .utf8,
+                                                  expectedSnapshot: nil)) {
+            XCTAssertEqual($0 as? DocumentFileError, .externalConflict(target))
+        }
+        XCTAssertThrowsError(try DocumentFile.exportCopy("mine", toConfirmedURL: target, encoding: .utf8)) {
+            XCTAssertEqual($0 as? DocumentFileError, .externalConflict(target))
+        }
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: second.path), [])
+    }
+
     func testMovedParentCannotPublishAFileInTheWrongFolder() throws {
         let manager = FileManager.default
         for useLink in [false, true] {

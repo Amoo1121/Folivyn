@@ -29,7 +29,7 @@ enum DocumentOperations {
         guard isReady(session), sessions.contains(where: { $0 === session }) else {
             throw DocumentOperationError.busy
         }
-        let canonical = try LocalDocumentURL.resolve(request.url)
+        let canonical = try LocalDocumentURL.destination(request.url)
         guard canonical == request.url else { throw DocumentFileError.externalConflict(request.url) }
         // Imported and restored texts are independent drafts. The first Save
         // requires an absent name even if a system panel confirmed Replace.
@@ -52,7 +52,7 @@ enum DocumentOperations {
                      among sessions: [EditorSession], copy: Bool = false) throws -> LoadedTextFile {
         do {
             let checked = try validate(request, for: session, among: sessions, copy: copy)
-            let saved = try DocumentFile.save(session.textView.string, to: checked.url,
+            let saved = try DocumentFile.save(session.textView.string, toConfirmedURL: checked.url,
                 encoding: checked.encoding, expectedSnapshot: checked.expectedSnapshot)
             if !copy { session.acceptSaved(saved) }
             return saved
@@ -73,6 +73,18 @@ enum DocumentOperations {
         let checked = try validate(request, for: session, among: sessions, copy: true)
         return DocumentExport(text: session.textView.string, url: checked.url, encoding: checked.encoding)
     }
+
+    /// An oversized draft bypasses the editor. Apply the same destination
+    /// checks without loading its source or resolving its untrusted path hint.
+    static func prepareExport(_ draft: DraftRecoverySnapshot, to url: URL,
+                              among sessions: [EditorSession]) throws -> DocumentExport {
+        let target = try LocalDocumentURL.destination(url, followingFinalLink: false)
+        guard target.path != draft.originPath else { throw DocumentOperationError.originalDestination }
+        if let other = sessions.first(where: { $0.documentURL == target }) {
+            throw DocumentOperationError.openDestination(other.name)
+        }
+        return DocumentExport(text: draft.text, url: target, encoding: draft.encodingHint ?? .utf8)
+    }
 }
 
 struct DocumentExport: Sendable {
@@ -81,6 +93,6 @@ struct DocumentExport: Sendable {
     let encoding: TextFileEncoding
 
     func write() throws {
-        try DocumentFile.exportCopy(text, to: url, encoding: encoding)
+        try DocumentFile.exportCopy(text, toConfirmedURL: url, encoding: encoding)
     }
 }

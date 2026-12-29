@@ -191,6 +191,14 @@ public enum DocumentFile {
                  overwriteExternalChanges: overwriteExternalChanges, beforeNewFilePublish: nil)
     }
 
+    /// A panel already resolved the destination. A newly discovered alias
+    /// must not silently redirect even a save with an absent-file expectation.
+    package static func save(_ text: String, toConfirmedURL url: URL, encoding: TextFileEncoding,
+                             expectedSnapshot: DiskSnapshot?) throws -> LoadedTextFile {
+        try save(text, to: url, encoding: encoding, expectedSnapshot: expectedSnapshot,
+                 beforeNewFilePublish: nil, requireConfirmedPath: true)
+    }
+
     /// An internal checkpoint lets tests create a competing destination after validation.
     /// Production callers always use the public entry point without a checkpoint.
     static func save(
@@ -200,9 +208,11 @@ public enum DocumentFile {
         expectedSnapshot: DiskSnapshot? = nil,
         overwriteExternalChanges: Bool = false,
         beforeNewFilePublish: (() throws -> Void)?,
-        beforeReplacement: (() throws -> Void)? = nil
+        beforeReplacement: (() throws -> Void)? = nil,
+        requireConfirmedPath: Bool = false
     ) throws -> LoadedTextFile {
-        let target = try LocalDocumentURL.resolve(url)
+        let target = try LocalDocumentURL.destination(url)
+        if requireConfirmedPath, target != url { throw DocumentFileError.externalConflict(url) }
         if let expectedSnapshot, expectedSnapshot.destination != target {
             throw DocumentFileError.externalConflict(url)
         }
@@ -260,14 +270,15 @@ public enum DocumentFile {
     /// Writes all text to a new file even if it exceeds the editor's read limit.
     /// The destination is never used as a baseline for the editable document.
     public static func exportCopy(_ text: String, to url: URL, encoding: TextFileEncoding) throws {
-        guard LocalDocumentURL.accepts(url), !url.hasDirectoryPath, !url.lastPathComponent.isEmpty else {
-            throw DocumentFileError.invalidURL(url)
+        let target = try LocalDocumentURL.destination(url, followingFinalLink: false)
+        try exportCopy(text, toConfirmedURL: target, encoding: encoding)
+    }
+
+    package static func exportCopy(_ text: String, toConfirmedURL target: URL, encoding: TextFileEncoding) throws {
+        guard try LocalDocumentURL.destination(target, followingFinalLink: false) == target else {
+            throw DocumentFileError.externalConflict(target)
         }
         try encoding.validatePrefix(of: text)
-        // Resolve the directory only. Exclusive publication must reject a link
-        // at the final name, including a dangling link to a missing destination.
-        let parent = try LocalDocumentURL.resolve(url.deletingLastPathComponent())
-        let target = parent.appendingPathComponent(url.lastPathComponent, isDirectory: false)
         guard try attributesIfPresent(target) == nil else { throw DocumentFileError.externalConflict(target) }
         do {
             try AtomicDocumentWriter.export(text, encoding: encoding, to: target)

@@ -26,6 +26,39 @@ final class DocumentOperationsTests: XCTestCase {
     }
 
     @MainActor
+    func testDraftExportRefusesOriginalOpenAndRedirectedDestinations() async throws {
+        let session = try editedSession()
+        defer { session.detach() }
+        let manager = FileManager.default
+        let parent = folder.appendingPathComponent("first", isDirectory: true)
+        let moved = folder.appendingPathComponent("moved", isDirectory: true)
+        let alias = folder.appendingPathComponent("alias", isDirectory: true)
+        try manager.createDirectory(at: parent, withIntermediateDirectories: false)
+        try manager.createSymbolicLink(at: alias, withDestinationURL: parent)
+        let draft = DraftRecoverySnapshot(documentID: UUID(), generation: 7, text: "🦊\r\n",
+            originPath: parent.appendingPathComponent("missing.txt").path, encodingHint: .utf16BigEndianBOM)
+        let open = try XCTUnwrap(session.documentURL)
+        try manager.removeItem(at: open)
+        for url in [open, alias.appendingPathComponent("missing.txt")] {
+            XCTAssertThrowsError(try DocumentOperations.prepareExport(draft, to: url, among: [session]))
+        }
+        let choice = alias.appendingPathComponent("copy.txt")
+        let export = try DocumentOperations.prepareExport(draft, to: choice, among: [session])
+        XCTAssertEqual(export.url, parent.appendingPathComponent("copy.txt"))
+        try manager.moveItem(at: parent, to: moved)
+        try manager.createSymbolicLink(at: parent, withDestinationURL: moved)
+        XCTAssertThrowsError(try export.write()) {
+            XCTAssertEqual($0 as? DocumentFileError, .externalConflict(export.url))
+        }
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: moved.path), [])
+        try DocumentOperations.prepareExport(draft, to: choice, among: [session]).write()
+        let saved = try DocumentFile.read(choice)
+        XCTAssertEqual(saved.encoding, draft.encodingHint)
+        XCTAssertEqual(saved.text, draft.text)
+        XCTAssertTrue(session.dirty)
+    }
+
+    @MainActor
     func testAmbiguousFirstScalarKeepsUndoAndBaselineUntilExplicitBOMChoice() async throws {
         _ = NSApplication.shared
         let original = try DocumentFile.save("draft first", to: folder.appendingPathComponent("leading.txt"), encoding: .utf8)

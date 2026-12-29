@@ -181,6 +181,27 @@ final class DocumentFileTests: XCTestCase {
         XCTAssertEqual(try DocumentFile.read(url).text, "recreated")
     }
 
+    func testFirstSaveThroughAnAlternateDirectorySpellingCanSaveAgain() throws {
+        let parent = directory.appendingPathComponent("MixedCase", isDirectory: true)
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: false)
+        let alternate = directory.appendingPathComponent("mixedcase", isDirectory: true)
+        let target = alternate.appendingPathComponent("Draft.txt")
+        guard FileManager.default.fileExists(atPath: alternate.path) else {
+            // A case-sensitive volume must not merge these paths.
+            XCTAssertThrowsError(try DocumentFile.save("one", to: target, encoding: .utf8))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: parent.appendingPathComponent("Draft.txt").path))
+            return
+        }
+        let saved = try DocumentFile.save("one", to: target, encoding: .utf8)
+        let reopened = try DocumentFile.read(parent.appendingPathComponent("Draft.txt"))
+        XCTAssertEqual(saved.url, reopened.url)
+        XCTAssertEqual(saved.diskSnapshot, reopened.diskSnapshot)
+        let updated = try DocumentFile.save("two", to: saved.url, encoding: .utf8,
+                                            expectedSnapshot: saved.diskSnapshot)
+        XCTAssertEqual(try DocumentFile.read(target).text, "two")
+        XCTAssertEqual(updated.url, reopened.url)
+    }
+
     func testNewDestinationCannotOverwriteExistingFileWithoutConsent() throws {
         let url = directory.appendingPathComponent("existing.txt")
         try Data("existing".utf8).write(to: url)

@@ -1,5 +1,20 @@
 # Save destination consent and race validation
 
+## First save and path spelling, 2026-12-30
+
+On case-insensitive APFS, a new file saved through an alternate spelling
+of its parent directory kept that spelling in its snapshot. Reopening it
+resolved the actual case, so the second Save incorrectly reported a
+conflict. Resolving the existing directory separately gives both actions
+the same destination. Tests cover a case-sensitive volume's distinct-path
+behavior conditionally. That branch was not exercised on this volume.
+
+The save panel also checks a still-missing filename through a linked
+folder. Save and Export reject a newly redirected parent at the point
+where an already confirmed path enters the writer. An oversized recovery
+draft uses the same export path and cannot reuse its original name or an
+open document's path. The checks below describe the remaining rename race.
+
 ## Existing files on local APFS, 2026-12-30
 
 Regression tests reproduced two problems with the previous Foundation

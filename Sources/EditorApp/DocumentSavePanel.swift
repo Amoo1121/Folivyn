@@ -52,10 +52,10 @@ enum DocumentSavePanel {
               TextFileEncoding.allCases.indices.contains(encodingPicker.indexOfSelectedItem) else { return nil }
         let selected = TextFileEncoding.allCases[encodingPicker.indexOfSelectedItem]
         if purpose == .export {
-            guard LocalDocumentURL.accepts(url) else { throw DocumentFileError.invalidURL(url) }
             // Never resolve a link in the filename or adopt overwrite consent
             // from a native Replace prompt. The writer enforces a new name.
-            return SaveRequest(url: url.standardizedFileURL, encoding: selected, expectedSnapshot: nil)
+            let target = try LocalDocumentURL.destination(url, followingFinalLink: false)
+            return SaveRequest(url: target, encoding: selected, expectedSnapshot: nil)
         }
         let destination = try destinationDelegate.choice(for: url)
         return SaveRequest(url: destination.url, encoding: selected, expectedSnapshot: destination.expectedSnapshot)

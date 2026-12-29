@@ -17,6 +17,31 @@ final class SaveDestinationChoiceTests: XCTestCase {
         directory = nil
     }
 
+    func testMissingFileInLinkedDirectoryKeepsItsConfirmedParent() throws {
+        let manager = FileManager.default
+        let first = directory.appendingPathComponent("first", isDirectory: true)
+        let second = directory.appendingPathComponent("second", isDirectory: true)
+        let link = directory.appendingPathComponent("link", isDirectory: true)
+        for parent in [first, second] {
+            try manager.createDirectory(at: parent, withIntermediateDirectories: false)
+        }
+        try manager.createSymbolicLink(at: link, withDestinationURL: first)
+        let chosen = link.appendingPathComponent("文稿.txt")
+        let choice = try SaveDestinationChoice(capturing: chosen)
+        XCTAssertEqual(try choice.validated(for: chosen).url, first.appendingPathComponent("文稿.txt"))
+        XCTAssertNil(choice.expectedSnapshot)
+        try manager.removeItem(at: link)
+        try manager.createSymbolicLink(at: link, withDestinationURL: second)
+        XCTAssertThrowsError(try choice.validated(for: chosen)) {
+            XCTAssertEqual($0 as? DocumentFileError, .externalConflict(second.appendingPathComponent("文稿.txt")))
+        }
+        let saved = try DocumentFile.save("one", to: chosen, encoding: .utf8)
+        XCTAssertEqual(saved.url, second.appendingPathComponent("文稿.txt"))
+        _ = try DocumentFile.save("two", to: saved.url, encoding: .utf8, expectedSnapshot: saved.diskSnapshot)
+        XCTAssertEqual(try DocumentFile.read(chosen).text, "two")
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: first.path), [])
+    }
+
     func testFileAppearingAfterPanelValidationIsNotOverwritten() throws {
         let target = directory.appendingPathComponent("new.txt")
         let choice = try SaveDestinationChoice(capturing: target).validated(for: target)
