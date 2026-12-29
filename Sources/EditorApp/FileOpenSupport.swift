@@ -107,6 +107,18 @@ final class FolivynWindow: NSWindow, NSDraggingDestination {
 final class FolivynTextView: NSTextView {
     weak var editorDecorations: EditorDecorations?
 
+    #if FOLIVYN_WINDOW_CHECKS
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        WindowChecks.active?.didDraw(self, in: dirtyRect)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        WindowChecks.active?.willType(self, at: event.timestamp)
+        super.keyDown(with: event)
+    }
+    #endif
+
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
         editorDecorations?.draw(in: rect)

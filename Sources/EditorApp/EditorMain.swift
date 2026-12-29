@@ -42,6 +42,9 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         setUpRecovery()
         for urls in pendingBatches { openFromFinder(urls) }
         pendingBatches.removeAll()
+        #if FOLIVYN_WINDOW_CHECKS
+        WindowChecks.start(opening: opening, documents: documents)
+        #endif
     }
 
     func application(_ sender: NSApplication, openFiles filenames: [String]) {

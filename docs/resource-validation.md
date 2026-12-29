@@ -29,6 +29,49 @@ is divided by elapsed time to give CPU use as a percentage of one core. The
 tool is excluded from the application. Keep other processes such as the
 Finder preview extension in separate reports.
 
+## Visible window measurements, 2026-12-30
+
+Use a Mac with an unlocked graphical session. These foreground runs
+create and dismiss diagnostic windows. The fourth run waits for a person
+or Computer Use to press 30 individual printable keys in the focused
+editor after the 10 MiB file appears. Use digits, one per redraw.
+The runner creates temporary copies of the generated fixtures. Its
+Release bundle has its own identifier, no document type declarations,
+network access denied and a private recovery directory. The shipping
+build excludes the hooks and does not record input timing.
+
+```sh
+python3 scripts/measure-window.py /path/to/fixtures
+python3 scripts/measure-window.py /path/to/fixtures --mode keys
+```
+
+The baseline used the editor at `b03afc6` with the timing hooks enabled.
+The host was an Apple M4 on macOS 26.5.1. Each row has 30 observations,
+with nearest-rank percentiles in milliseconds. Load is the one-minute
+load average at the start of each series. The script records every sample,
+fixture hashes and all three load averages in `build/WindowChecks/*.json`.
+
+| Scenario | P50 | P95 | Max | Load |
+| --- | ---: | ---: | ---: | ---: |
+| New process, 1 MiB Python, warm filesystem | 541.461 | 605.957 | 826.983 | 3.31 |
+| Running process, 1 MiB in a new tab | 33.997 | 36.849 | 39.534 | 3.89 |
+| 10 MiB, replace one character at the start | 11.168 | 12.298 | 20.487 | 3.92 |
+| 10 MiB, Computer Use keystroke to draw | 11.015 | 17.245 | 24.750 | 3.94 |
+
+Cold timing starts in the parent before launching `sandbox-exec`. Warm
+timing starts just before enqueueing a new URL in the running editor.
+Each open must draw the selected document in a visible, editable text
+view with first responder status. The two editing runs measure from the
+AppKit insertion call or the key-down event timestamp until the next
+visible draw completes with an updated revision. Only durations and
+counts are logged. The 1 MiB file SHA-256 is
+`c04a96be20439b54685101297ac423c5d0ac6495891d60c0467789d5c485e2fa`.
+The 10 MiB file matches the resource sample below. Both sizes exceed
+the lexical color budget. Timing excludes the later line index, Finder
+dispatch, first Gatekeeper check, cold storage, hardware keyboard and
+final screen scanout. The key trial grew the file beyond the original
+indexing limit after its first keystroke.
+
 ## Initial run on 2026-12-30
 
 Apple M4, macOS 26.5.1, Swift 6.3.3. The arm64 Release built from the code in
