@@ -159,6 +159,10 @@ final class DocumentPresentation {
     }
 
     func showPreviewIfNeeded() {
+        if preview?.state == .ready {
+            preview?.resumeHighlighting()
+            return
+        }
         guard preview?.state == .idle || preview?.state == .cancelled else { return }
         if previewTask == nil { reloadPreview() }
     }

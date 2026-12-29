@@ -40,6 +40,7 @@ final class ReadOnlyPreviewController: NSViewController {
     private let reader: Reader
     private let onOpenWithSystem: (URL) -> Void
     private let syntax = SyntaxHighlighter()
+    private var resumeColors = false
     private let status = NSTextField(wrappingLabelWithString: "")
     private let errorMessage = NSTextField(wrappingLabelWithString: "")
     private let openButton = NSButton()
@@ -135,6 +136,7 @@ final class ReadOnlyPreviewController: NSViewController {
     func load(url: URL) async {
         guard !Task.isCancelled else { return }
         cancelPendingRead()
+        resumeColors = false
         let expectedRevision = revision
         _ = view
         fileURL = url
@@ -204,7 +206,19 @@ final class ReadOnlyPreviewController: NSViewController {
     /// A completed preview stays visible when its tab is temporarily hidden.
     func cancel() {
         cancelPendingRead()
+        resumeColors = state == .ready
         if state == .loading { showCancelled() }
+    }
+
+    func resumeHighlighting() {
+        guard resumeColors, state == .ready, let fileURL else { return }
+        resumeColors = false
+        syntax.highlight(textView: textView, fileURL: fileURL)
+    }
+
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        resumeHighlighting()
     }
 
     override func viewDidDisappear() {

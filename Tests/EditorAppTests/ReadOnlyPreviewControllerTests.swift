@@ -5,6 +5,29 @@ import XCTest
 
 final class ReadOnlyPreviewControllerTests: XCTestCase {
     @MainActor
+    func testReturningToAReadyTabRestoresCancelledColorsWithoutReopeningTheFile() async throws {
+        _ = NSApplication.shared
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("test.py")
+        try Data("def read_only():\n    pass\n".utf8).write(to: url)
+        let session = EditorSession(readOnlyURL: url)
+        defer { session.detach() }
+        let presentation = try XCTUnwrap(session.presentation)
+        let preview = try XCTUnwrap(presentation.preview)
+        try await waitUntil { preview.state == .ready }
+        presentation.hidePreview()
+        try Data("changed on disk".utf8).write(to: url)
+        presentation.showPreviewIfNeeded()
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(preview.textView.string, "def read_only():\n    pass\n")
+        let color = preview.textView.textStorage?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+        XCTAssertEqual(color, .systemPurple)
+        XCTAssertFalse(preview.textView.isEditable)
+        XCTAssertEqual(session.textView.string, "")
+    }
+
+    @MainActor
     func testLargeFileIsBoundedAndCannotBecomeAnEditableDocument() async throws {
         _ = NSApplication.shared
         let directory = try temporaryDirectory()
