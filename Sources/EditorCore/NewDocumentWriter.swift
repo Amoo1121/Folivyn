@@ -6,6 +6,45 @@ import Foundation
 /// establish metadata preservation or power-loss durability for either save path.
 enum NewDocumentWriter {
     static func write(_ data: Data, to target: URL, beforePublish: (() throws -> Void)? = nil) throws {
+        try publish(to: target, beforePublish: beforePublish) { file in
+            try writeBytes(data, to: file)
+        }
+    }
+
+    /// Exporting a buffer larger than the edit budget must not allocate another
+    /// complete encoded document. Only publish after all chunks have succeeded.
+    static func export(_ text: String, encoding: TextFileEncoding, to target: URL) throws {
+        try Task.checkCancellation()
+        try publish(to: target, beforePublish: { try Task.checkCancellation() }) { file in
+            let chunkLimit = 64 * 1024
+            var chunk = Array(encoding.byteOrderMark)
+            chunk.reserveCapacity(chunkLimit)
+            func flush() throws {
+                try Task.checkCancellation()
+                try writeBytes(chunk, to: file)
+                chunk.removeAll(keepingCapacity: true)
+            }
+            switch encoding {
+            case .utf8, .utf8BOM:
+                for byte in text.utf8 {
+                    chunk.append(byte)
+                    if chunk.count == chunkLimit { try flush() }
+                }
+            case .utf16LittleEndianBOM, .utf16BigEndianBOM:
+                for unit in text.utf16 {
+                    let low = UInt8(truncatingIfNeeded: unit)
+                    let high = UInt8(unit >> 8)
+                    chunk.append(encoding == .utf16LittleEndianBOM ? low : high)
+                    chunk.append(encoding == .utf16LittleEndianBOM ? high : low)
+                    if chunk.count == chunkLimit { try flush() }
+                }
+            }
+            try flush()
+        }
+    }
+
+    private static func publish(to target: URL, beforePublish: (() throws -> Void)? = nil,
+                                contents: (Int32) throws -> Void) throws {
         guard target.isFileURL, !target.path.utf8.contains(0) else {
             throw DocumentFileError.invalidURL(target)
         }
@@ -32,15 +71,7 @@ enum NewDocumentWriter {
         guard created.st_mode & S_IFMT == S_IFREG, created.st_uid == geteuid(), created.st_nlink == 1 else {
             throw systemError(EPERM)
         }
-        try data.withUnsafeBytes { bytes in
-            var offset = 0
-            while offset < bytes.count {
-                let count = Darwin.write(file, bytes.baseAddress!.advanced(by: offset), bytes.count - offset)
-                if count < 0 && errno == EINTR { continue }
-                guard count > 0 else { throw systemError(count == 0 ? EIO : errno) }
-                offset += count
-            }
-        }
+        try contents(file)
         while fsync(file) != 0 {
             if errno != EINTR { throw systemError() }
         }
@@ -57,6 +88,18 @@ enum NewDocumentWriter {
             throw systemError(failure)
         }
         published = true
+    }
+
+    private static func writeBytes(_ data: some ContiguousBytes, to file: Int32) throws {
+        try data.withUnsafeBytes { bytes in
+            var offset = 0
+            while offset < bytes.count {
+                let count = Darwin.write(file, bytes.baseAddress!.advanced(by: offset), bytes.count - offset)
+                if count < 0 && errno == EINTR { continue }
+                guard count > 0 else { throw systemError(count == 0 ? EIO : errno) }
+                offset += count
+            }
+        }
     }
 
     private static func ownsTemporary(_ file: Int32, named name: String, in directory: Int32) -> Bool {

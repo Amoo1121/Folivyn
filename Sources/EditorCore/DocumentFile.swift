@@ -9,6 +9,22 @@ public enum TextFileEncoding: String, CaseIterable, Sendable {
     case utf16LittleEndianBOM
     case utf16BigEndianBOM
 
+    var byteOrderMark: Data {
+        switch self {
+        case .utf8: return Data()
+        case .utf8BOM: return Data([0xEF, 0xBB, 0xBF])
+        case .utf16LittleEndianBOM: return Data([0xFF, 0xFE])
+        case .utf16BigEndianBOM: return Data([0xFE, 0xFF])
+        }
+    }
+
+    func byteCount(for text: String) -> Int {
+        switch self {
+        case .utf8, .utf8BOM: return text.utf8.count + byteOrderMark.count
+        case .utf16LittleEndianBOM, .utf16BigEndianBOM: return text.utf16.count * 2 + byteOrderMark.count
+        }
+    }
+
     public var displayName: String {
         switch self {
         case .utf8: return "UTF-8"
@@ -144,10 +160,11 @@ public enum DocumentFile {
         beforeNewFilePublish: (() throws -> Void)?
     ) throws -> LoadedTextFile {
         let target = try canonicalURL(url)
-        let data = encode(text, encoding: encoding)
-        guard data.count <= maximumReadBytes else {
-            throw DocumentFileError.tooLarge(actualBytes: Int64(data.count), limitBytes: maximumReadBytes)
+        let byteCount = encoding.byteCount(for: text)
+        guard byteCount <= maximumReadBytes else {
+            throw DocumentFileError.tooLarge(actualBytes: Int64(byteCount), limitBytes: maximumReadBytes)
         }
+        let data = encode(text, encoding: encoding)
 
         let existingAttributes = try attributesIfPresent(target)
         if let attributes = existingAttributes {
@@ -193,6 +210,28 @@ public enum DocumentFile {
             throw DocumentFileError.saveFailed(target, reason: error.localizedDescription)
         }
         return LoadedTextFile(url: target, text: text, encoding: encoding, diskSnapshot: DiskSnapshot(data))
+    }
+
+    /// Writes all text to a new file even if it exceeds the editor's read limit.
+    /// The destination is never used as a baseline for the editable document.
+    public static func exportCopy(_ text: String, to url: URL, encoding: TextFileEncoding) throws {
+        guard url.isFileURL, !url.hasDirectoryPath, !url.lastPathComponent.isEmpty else {
+            throw DocumentFileError.invalidURL(url)
+        }
+        // Resolve the directory only. Exclusive publication must reject a link
+        // at the final name, including a dangling link to a missing destination.
+        let parent = try canonicalURL(url.deletingLastPathComponent())
+        let target = parent.appendingPathComponent(url.lastPathComponent, isDirectory: false)
+        guard try attributesIfPresent(target) == nil else { throw DocumentFileError.externalConflict(target) }
+        do {
+            try NewDocumentWriter.export(text, encoding: encoding, to: target)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as DocumentFileError {
+            throw error
+        } catch {
+            throw DocumentFileError.saveFailed(target, reason: error.localizedDescription)
+        }
     }
 
     private static func canonicalURL(_ url: URL) throws -> URL {
@@ -328,10 +367,10 @@ public enum DocumentFile {
         case .utf8:
             return Data(text.utf8)
         case .utf8BOM:
-            return Data([0xEF, 0xBB, 0xBF]) + Data(text.utf8)
+            return encoding.byteOrderMark + Data(text.utf8)
         case .utf16LittleEndianBOM, .utf16BigEndianBOM:
             let littleEndian = encoding == .utf16LittleEndianBOM
-            var data = Data(littleEndian ? [0xFF, 0xFE] : [0xFE, 0xFF])
+            var data = encoding.byteOrderMark
             data.reserveCapacity(2 + text.utf16.count * 2)
             for unit in text.utf16 {
                 let low = UInt8(truncatingIfNeeded: unit)
