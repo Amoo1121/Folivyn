@@ -230,7 +230,7 @@ private final class ObservationReadGate: @unchecked Sendable {
     var requestedURLs: [URL] { locked { urls } }
     var readOnMainThread: Bool { locked { onMainThread } }
 
-    var reader: @Sendable (URL) throws -> LoadedTextFile {
+    var reader: @Sendable (URL) throws -> DiskSnapshot? {
         { [self] url in
             condition.lock()
             urls.append(url)
@@ -239,7 +239,7 @@ private final class ObservationReadGate: @unchecked Sendable {
             maximumActive = max(maximumActive, active)
             onMainThread = onMainThread || Thread.isMainThread
             condition.unlock()
-            let result = Result { try DocumentFile.read(url) }
+            let result = Result { try DocumentFile.snapshotIfPresent(url) }
             condition.lock()
             snapshots.insert(index)
             while !allReleased && !released.contains(index) { condition.wait() }

@@ -211,3 +211,18 @@ The baseline uses production code at `071a1c1`. The second run includes the
 conversion via the system codec. An odd trailing byte is rejected before
 decoding. Both endiannesses must reproduce every input byte. Tests include
 unpaired surrogates, U+0000, U+FEFF, noncharacters and U+10FFFF.
+
+### External change checks
+
+The file observer and Save As destination capture now consume the same bounded
+reader in chunks of at most 1 MiB. Only a path-bound byte count and digest
+return to the observer. This avoids decoding the entire source on activation
+or when a sibling file changes. The window refreshes only on a change to the
+indicator. An explicit Reload still reads and validates the full document.
+
+In a separate 30-trial run of `testFileIO` with identical files, the median
+snapshot took 4.192 ms for ASCII, 3.575 ms for UTF-16 LE and 3.542 ms for
+UTF-16 BE. Full reads in that same run took 4.867, 33.555 and 34.576 ms.
+The test checks every result against the path-bound snapshot from Save.
+Other tests cover cancellation, sizes around chunk boundaries, invalid
+bytes at EOF, missing files and replacement by a same-content symlink.

@@ -58,6 +58,10 @@ final class EditorPerformanceChecks: XCTestCase {
                 let loaded = try DocumentFile.read(file)
                 XCTAssertEqual(loaded.diskSnapshot, first.diskSnapshot)
             }
+            try sample("snapshot-\(encoding.rawValue)") { _ in
+                let snapshot = try DocumentFile.snapshotIfPresent(file)
+                XCTAssertEqual(snapshot, first.diskSnapshot)
+            }
             XCTAssertTrue(try DocumentFile.read(file).text.utf16.elementsEqual(text.utf16))
         }
     }

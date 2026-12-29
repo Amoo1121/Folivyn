@@ -105,6 +105,41 @@ final class DocumentReadSafetyTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), target.path)
     }
 
+    func testStreamedSnapshotsMatchReadsAcrossChunksWithoutRequiringValidText() throws {
+        let target = try file("")
+        let mib = 1_024 * 1_024
+        for count in [0, mib - 1, mib, mib + 1, DocumentFile.maximumReadBytes] {
+            try Data(repeating: 0x61, count: count).write(to: target)
+            let baseline = try DocumentFile.read(target).diskSnapshot
+            XCTAssertEqual(try DocumentFile.snapshotIfPresent(target), baseline)
+        }
+        let baseline = try XCTUnwrap(DocumentFile.snapshotIfPresent(target))
+        var bytes = try Data(contentsOf: target)
+        bytes[bytes.count - 1] = 0xFF
+        try bytes.write(to: target, options: .atomic)
+        XCTAssertThrowsError(try DocumentFile.read(target))
+        let binary = try XCTUnwrap(DocumentFile.snapshotIfPresent(target))
+        XCTAssertNotEqual(binary, baseline)
+        XCTAssertEqual(binary.byteCount, baseline.byteCount)
+        try resize(target, to: bytes.count + 1)
+        XCTAssertThrowsError(try DocumentFile.snapshotIfPresent(target))
+        try FileManager.default.removeItem(at: target)
+        XCTAssertNil(try DocumentFile.snapshotIfPresent(target))
+    }
+
+    func testCancelledSnapshotDoesNotReportAFileAsAbsent() async throws {
+        let target = try file("bytes")
+        let task = Task.detached {
+            while !Task.isCancelled { await Task.yield() }
+            return try DocumentFile.snapshotIfPresent(target)
+        }
+        task.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("A cancelled read cannot authorize a new destination")
+        } catch is CancellationError { }
+    }
+
     func testGrowthAfterDescriptorValidationStopsAtActualReadLimit() throws {
         let target = try file("small")
         XCTAssertThrowsError(try DocumentFile.read(target, beforeOpen: nil, afterValidation: {

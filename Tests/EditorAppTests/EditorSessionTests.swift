@@ -36,7 +36,7 @@ final class EditorSessionTests: XCTestCase {
         let other = directory.appendingPathComponent("other.txt")
         try FileManager.default.moveItem(at: url, to: other)
         try FileManager.default.createSymbolicLink(at: url, withDestinationURL: other)
-        session.finishDiskChangeCheck(check, result: try DocumentFile.read(url))
+        session.finishDiskChangeCheck(check, result: try DocumentFile.snapshotIfPresent(url))
         XCTAssertTrue(session.diskChanged)
         XCTAssertEqual(session.file?.url, loaded.url)
         XCTAssertFalse(session.dirty)
@@ -51,11 +51,11 @@ final class EditorSessionTests: XCTestCase {
         let original = try DocumentFile.save("original", to: url, encoding: .utf8)
         let session = EditorSession(file: original)
         let olderCheck = try XCTUnwrap(session.beginDiskChangeCheck())
-        let olderResult = try DocumentFile.read(url)
+        let olderResult = try DocumentFile.snapshotIfPresent(url)
 
         try Data("external edit".utf8).write(to: url)
         let newerCheck = try XCTUnwrap(session.beginDiskChangeCheck())
-        let newerResult = try DocumentFile.read(url)
+        let newerResult = try DocumentFile.snapshotIfPresent(url)
         var acceptedResults = 0
         session.changed = { acceptedResults += 1 }
 
@@ -66,6 +66,26 @@ final class EditorSessionTests: XCTestCase {
         XCTAssertTrue(session.diskChanged)
         XCTAssertEqual(acceptedResults, 1)
         XCTAssertEqual(session.textView.string, "original")
+    }
+
+    @MainActor
+    func testRepeatedCheckResultsRefreshTheWindowOnlyWhenTheIndicatorChanges() async throws {
+        _ = NSApplication.shared
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("file.txt")
+        let original = try DocumentFile.save("hello", to: url, encoding: .utf16BigEndianBOM)
+        let session = EditorSession(file: original)
+        defer { session.detach() }
+        var states: [Bool] = []
+        session.changed = { [weak session] in states.append(session?.diskChanged == true) }
+        for result in [original.diskSnapshot, nil, nil, original.diskSnapshot, original.diskSnapshot] {
+            let check = try XCTUnwrap(session.beginDiskChangeCheck())
+            session.finishDiskChangeCheck(check, result: result)
+        }
+        XCTAssertEqual(states, [true, false])
+        XCTAssertEqual(session.textView.string, original.text)
+        XCTAssertFalse(session.undoStack.canUndo)
     }
 
     @MainActor
@@ -85,7 +105,7 @@ final class EditorSessionTests: XCTestCase {
 
         let beforeReload = try XCTUnwrap(session.beginDiskChangeCheck())
         try Data("temporary external edit".utf8).write(to: url)
-        let staleResult = try DocumentFile.read(url)
+        let staleResult = try DocumentFile.snapshotIfPresent(url)
         try Data(original.text.utf8).write(to: url)
         session.reload(try DocumentFile.read(url))
         session.finishDiskChangeCheck(beforeReload, result: staleResult)

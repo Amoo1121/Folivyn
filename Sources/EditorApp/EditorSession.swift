@@ -6,7 +6,8 @@ import EditorUI
 final class EditorSession: NSObject, NSTextViewDelegate {
     struct DiskChangeCheck: Sendable {
         let generation: UInt64
-        let file: LoadedTextFile
+        let url: URL
+        let baseline: DiskSnapshot
     }
 
     let id: UUID
@@ -308,14 +309,16 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func beginDiskChangeCheck() -> DiskChangeCheck? {
         guard let file else { return nil }
         diskCheckGeneration &+= 1
-        return DiskChangeCheck(generation: diskCheckGeneration, file: file)
+        return DiskChangeCheck(generation: diskCheckGeneration, url: file.url, baseline: file.diskSnapshot)
     }
 
-    func finishDiskChangeCheck(_ check: DiskChangeCheck, result: LoadedTextFile?) {
+    func finishDiskChangeCheck(_ check: DiskChangeCheck, result: DiskSnapshot?) {
         guard check.generation == diskCheckGeneration,
-              file?.url == check.file.url,
-              file?.diskSnapshot == check.file.diskSnapshot else { return }
-        diskChanged = result?.diskSnapshot != check.file.diskSnapshot
+              file?.url == check.url,
+              file?.diskSnapshot == check.baseline else { return }
+        let different = result != check.baseline
+        guard diskChanged != different else { return }
+        diskChanged = different
         changed?()
     }
 

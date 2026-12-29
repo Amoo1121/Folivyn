@@ -50,9 +50,13 @@ public struct DiskSnapshot: Equatable, Sendable {
     private let digest: Data
 
     fileprivate init(_ data: Data, at destination: URL) {
+        self.init(at: destination, byteCount: data.count, digest: SHA256.hash(data: data))
+    }
+
+    fileprivate init(at destination: URL, byteCount: Int, digest: SHA256.Digest) {
         self.destination = destination
-        byteCount = data.count
-        digest = Data(SHA256.hash(data: data))
+        self.byteCount = byteCount
+        self.digest = Data(digest)
     }
 }
 
@@ -123,7 +127,9 @@ public enum DocumentFile {
     static func read(_ url: URL, beforeOpen: (() throws -> Void)?,
                      afterValidation: (() throws -> Void)? = nil) throws -> LoadedTextFile {
         let target = try LocalDocumentURL.resolve(url)
-        let data = try readBytes(target, beforeOpen: beforeOpen, afterValidation: afterValidation)
+        let data = try withDocument(at: target, beforeOpen: beforeOpen) { handle, size in
+            try readDocument(handle, size: size, afterValidation: afterValidation)
+        }
         let decoded = try decode(data)
         return LoadedTextFile(
             url: target,
@@ -139,7 +145,11 @@ public enum DocumentFile {
     public static func snapshotIfPresent(_ url: URL) throws -> DiskSnapshot? {
         let target = try LocalDocumentURL.resolve(url)
         do {
-            return DiskSnapshot(try readBytes(target), at: target)
+            return try withDocument(at: target) { handle, size in
+                var digest = SHA256()
+                let count = try readChunks(handle, size: size) { digest.update(data: $0) }
+                return DiskSnapshot(at: target, byteCount: count, digest: digest.finalize())
+            }
         } catch DocumentFileError.fileNotFound {
             return nil
         }
@@ -269,8 +279,8 @@ public enum DocumentFile {
         }
     }
 
-    private static func readBytes(_ url: URL, beforeOpen: (() throws -> Void)? = nil,
-                                  afterValidation: (() throws -> Void)? = nil) throws -> Data {
+    private static func withDocument<Result>(at url: URL, beforeOpen: (() throws -> Void)? = nil,
+                                             _ body: (FileHandle, Int64) throws -> Result) throws -> Result {
         guard let attributes = try attributesIfPresent(url) else {
             throw DocumentFileError.fileNotFound(url)
         }
@@ -282,9 +292,9 @@ public enum DocumentFile {
 
         do {
             try beforeOpen?()
-            return try RegularFileReader.withFile(at: url) { handle, size in
-                try readDocument(handle, size: size, afterValidation: afterValidation)
-            }
+            return try RegularFileReader.withFile(at: url, body)
+        } catch is CancellationError {
+            throw CancellationError()
         } catch let error as DocumentFileError {
             throw error
         } catch {
@@ -299,21 +309,33 @@ public enum DocumentFile {
 
     private static func readDocument(_ handle: FileHandle, size: Int64,
                                      afterValidation: (() throws -> Void)? = nil) throws -> Data {
+        var data = Data()
+        data.reserveCapacity(Int(min(size, Int64(maximumReadBytes))))
+        _ = try readChunks(handle, size: size, afterValidation: afterValidation) { data.append($0) }
+        return data
+    }
+
+    /// Opening needs the bytes. Watchers and destination checks need only
+    /// their length and digest. Enforce the same bound even if the file grows.
+    private static func readChunks(_ handle: FileHandle, size: Int64,
+                                   afterValidation: (() throws -> Void)? = nil,
+                                   consume: (Data) -> Void) throws -> Int {
         guard size <= Int64(maximumReadBytes) else {
             throw DocumentFileError.tooLarge(actualBytes: size, limitBytes: maximumReadBytes)
         }
         try afterValidation?()
-        var data = Data()
-        data.reserveCapacity(Int(size))
-        // Bound the actual read too: metadata can become stale while another process writes.
-        while let chunk = try handle.read(upToCount: min(1_024 * 1_024, maximumReadBytes + 1 - data.count)),
-              !chunk.isEmpty {
-            data.append(chunk)
-            guard data.count <= maximumReadBytes else {
-                throw DocumentFileError.tooLarge(actualBytes: Int64(data.count), limitBytes: maximumReadBytes)
+        var count = 0
+        while true {
+            try Task.checkCancellation()
+            let remaining = maximumReadBytes + 1 - count
+            guard let chunk = try handle.read(upToCount: min(1_024 * 1_024, remaining)),
+                  !chunk.isEmpty else { return count }
+            count += chunk.count
+            guard count <= maximumReadBytes else {
+                throw DocumentFileError.tooLarge(actualBytes: Int64(count), limitBytes: maximumReadBytes)
             }
+            consume(chunk)
         }
-        return data
     }
 
     private static func decode(_ data: Data) throws -> (text: String, encoding: TextFileEncoding) {

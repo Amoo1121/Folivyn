@@ -1,24 +1,24 @@
 import Foundation
 import EditorCore
 
-/// File events are hints. Only a fresh bounded DocumentFile read and the
+/// File events are hints. Only a bounded disk snapshot and the
 /// session's baseline/generation check may change its disk-change indicator.
 /// This object never replaces, saves, or otherwise edits the source buffer.
 @MainActor
 final class DocumentFileObservation {
-    typealias Reader = @Sendable (URL) throws -> LoadedTextFile
+    typealias Reader = @Sendable (URL) throws -> DiskSnapshot?
 
     private weak var session: EditorSession?
     private let reader: Reader
     private var monitor: FileChangeMonitor?
-    private var activeRead: Task<Result<LoadedTextFile, Error>, Never>?
+    private var activeRead: Task<Result<DiskSnapshot?, Error>, Never>?
     private var needsRecheck = false
     private var generation: UInt64 = 0
     private(set) var observedURL: URL?
     private(set) var isStopped = false
     var isReading: Bool { activeRead != nil }
 
-    init(session: EditorSession, reader: @escaping Reader = { try DocumentFile.read($0) }) {
+    init(session: EditorSession, reader: @escaping Reader = { try DocumentFile.snapshotIfPresent($0) }) {
         self.session = session
         self.reader = reader
         updateURL()
@@ -87,7 +87,7 @@ final class DocumentFileObservation {
         let task = Task.detached(priority: .utility) {
             Result {
                 try Task.checkCancellation()
-                return try read(check.file.url)
+                return try read(check.url)
             }
         }
         activeRead = task
@@ -98,19 +98,19 @@ final class DocumentFileObservation {
     }
 
     private func finish(_ check: EditorSession.DiskChangeCheck,
-                        result: Result<LoadedTextFile, Error>, generation expectedGeneration: UInt64) {
+                        result: Result<DiskSnapshot?, Error>, generation expectedGeneration: UInt64) {
         activeRead = nil
         guard !isStopped else { return }
         guard let session else { stop(); return }
-        if generation == expectedGeneration, observedURL == check.file.url.standardizedFileURL {
+        if generation == expectedGeneration, observedURL == check.url.standardizedFileURL {
             switch result {
             case .failure(is CancellationError): break
             case .failure:
                 // Unavailable, missing, and newly oversized/binary files are
                 // changes too; the current buffer and undo remain untouched.
                 session.finishDiskChangeCheck(check, result: nil)
-            case .success(let loaded):
-                session.finishDiskChangeCheck(check, result: loaded)
+            case .success(let snapshot):
+                session.finishDiskChangeCheck(check, result: snapshot)
             }
         }
         if needsRecheck { requestCheck() }
