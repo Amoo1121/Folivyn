@@ -101,6 +101,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         scrollView.documentView = textView
         scrollView.autoresizingMask = [.width, .height]
         textView.string = baseline
+        // Assigning the initial string puts the insertion point at EOF while
+        // the scroll view opens at the top. Reload and recovery restore their
+        // own selections independently of this initial position.
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
         lineRuler = LineNumberRuler(textView: textView, snapshot: { [weak self] in
             guard let self else { return ("", 0) }
             return (self.textView.string, self.revision)

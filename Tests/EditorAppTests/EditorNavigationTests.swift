@@ -6,6 +6,26 @@ import XCTest
 
 final class EditorNavigationTests: XCTestCase {
     @MainActor
+    func testFirstKeystrokeAfterOpeningEditsTheVisibleStartAndReloadKeepsSelection() throws {
+        _ = NSApplication.shared
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let text = String(repeating: "look here 🦊\r\n", count: 500)
+        let file = try DocumentFile.save(text, to: directory.appendingPathComponent("open.txt"), encoding: .utf8)
+        let session = EditorSession(file: file)
+        defer { session.lineRuler.invalidate(); session.syntax.cancel(); session.decorations?.invalidate() }
+        session.textView.insertText("!", replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertTrue(session.textView.string.hasPrefix("!look here 🦊\r\n"))
+        XCTAssertEqual(session.textView.string.utf16.count, text.utf16.count + 1)
+        let selection = NSRange(location: 5, length: 4)
+        session.textView.setSelectedRange(selection)
+        session.reload(file)
+        XCTAssertEqual(session.textView.selectedRange(), selection)
+        XCTAssertFalse(session.dirty)
+    }
+
+    @MainActor
     func testLineJumpUsesCurrentRevisionAndNeverChangesSourceOrUndo() async throws {
         _ = NSApplication.shared
         let session = EditorSession()

@@ -50,6 +50,12 @@ lines, a final unterminated line, and SHA-256
 The first viewport showed lines 1–33 in plain text mode. Go to Line initially
 reported the last line, exposing an offscreen insertion point.
 
+The initial selection now starts at offset zero. The new regression failed on
+the original behavior and passed after the fix, alongside 11 related session,
+navigation and recovery checks. In the rebuilt offline app, Go to Line showed
+1, a first keystroke appeared before the first word and Undo restored the
+clean buffer. The file hash did not change.
+
 These two observations fall within the 100 and 250 MiB steady-state goals.
 Repeats, different document shapes and editing workloads may produce different
 peaks. These intervals provide no measurement of startup or keystroke latency.
