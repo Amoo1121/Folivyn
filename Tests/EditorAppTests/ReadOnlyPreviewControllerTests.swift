@@ -5,6 +5,39 @@ import XCTest
 
 final class ReadOnlyPreviewControllerTests: XCTestCase {
     @MainActor
+    func testDefaultAppActionReflectsFinderFallbackAndCannotTurnIntoAnUnexpectedLaunch() async throws {
+        _ = NSApplication.shared
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("sample.txt")
+        try Data([0xC0, 0xAF]).write(to: url)
+        let strings = PreviewStrings.make()
+        var isDefault = true
+        var opened: [URL] = [], revealed: [URL] = []
+        let controller = ReadOnlyPreviewController(strings: strings, revealInFinder: { _ in isDefault },
+            onReveal: { revealed.append($0) }, onOpenWithSystem: { opened.append($0) })
+        defer { controller.cancel() }
+        await controller.load(url: url)
+        let button = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? NSButton }.first)
+        XCTAssertEqual(button.title, strings.revealInFinder)
+        XCTAssertTrue(opened.isEmpty && revealed.isEmpty)
+        isDefault = false
+        button.performClick(nil)
+        XCTAssertEqual(revealed, [url])
+        XCTAssertTrue(opened.isEmpty)
+        await controller.load(url: url)
+        XCTAssertEqual(button.title, strings.openWithSystem)
+        button.performClick(nil)
+        XCTAssertEqual(opened, [url])
+        isDefault = true
+        button.performClick(nil)
+        XCTAssertEqual(revealed, [url, url])
+        XCTAssertEqual(opened, [url])
+        XCTAssertEqual(button.title, strings.revealInFinder)
+        XCTAssertEqual(try Data(contentsOf: url), Data([0xC0, 0xAF]))
+    }
+
+    @MainActor
     func testReturningToAReadyTabRestoresCancelledColorsWithoutReopeningTheFile() async throws {
         _ = NSApplication.shared
         let directory = try temporaryDirectory()

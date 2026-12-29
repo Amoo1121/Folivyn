@@ -17,7 +17,7 @@ Folivyn is a personal project that is actively being improved. Feedback, bug rep
 - **CSV and TSV tables.** Read string-valued cells, choose comma or tab delimiters, use an optional display header, and edit one cell through the document's existing undo history.
 - **JSON navigation.** Browse a collapsible tree beside the source, search keys and values, and copy unambiguous JSON Pointers. Duplicate keys and original number spellings remain intact.
 - **Local draft recovery.** Periodic snapshots of unsaved text can be restored as independent tabs after an interrupted session, without overwriting the original files.
-- **Bounded file previews.** Larger files open with an explicit read-only prefix. Binary or invalid text receives a clear unavailable message and an optional default-app action.
+- **Bounded file previews.** Larger files open with an explicit read-only prefix. For binary or invalid text, open with the default application or reveal the file in Finder when Folivyn is already the default.
 - **Careful file handling.** Preserve supported encodings, byte-order marks, and line endings. Check for external changes before saving and report conflicts.
 - **Fully offline.** Editing and highlighting work without an account, connection, or downloaded language packs. No telemetry or online services.
 - **Native and compact.** Built with Swift and AppKit, using macOS system frameworks and no third-party packages.

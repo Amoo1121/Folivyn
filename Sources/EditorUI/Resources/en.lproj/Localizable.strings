@@ -177,6 +177,7 @@
 "preview.prefix" = "Prefix only. The rest of the file has not been decoded.";
 "preview.budget" = "Preview limit: 200 KiB of text or 2,000 lines.";
 "preview.open_system" = "Open with Default App…";
+"action.reveal_in_finder" = "Show in Finder";
 "preview.unknown_size" = "File size unavailable";
 "preview.file_bytes.one" = "File size observed: 1 byte";
 "preview.file_bytes" = "File size observed: %lld bytes";

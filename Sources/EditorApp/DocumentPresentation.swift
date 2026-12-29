@@ -38,15 +38,17 @@ final class DocumentPresentation {
             guard preview == nil else { return }
             kind = .preview
             showsStructure = false
-            preview = ReadOnlyPreviewController(strings: PreviewStrings.make(), onOpenWithSystem: { url in
-                let workspace = NSWorkspace.shared
-                if let application = workspace.urlForApplication(toOpen: url),
-                   Bundle(url: application)?.bundleIdentifier != Bundle.main.bundleIdentifier {
+            let workspace = NSWorkspace.shared
+            func otherApplication(for url: URL) -> URL? {
+                guard let app = workspace.urlForApplication(toOpen: url),
+                      let id = Bundle(url: app)?.bundleIdentifier, id != Bundle.main.bundleIdentifier else { return nil }
+                return app
+            }
+            preview = ReadOnlyPreviewController(strings: PreviewStrings.make(),
+                revealInFinder: { otherApplication(for: $0) == nil }, onOpenWithSystem: { url in
+                    guard let application = otherApplication(for: url) else { return }
                     workspace.open([url], withApplicationAt: application, configuration: NSWorkspace.OpenConfiguration())
-                } else {
-                    workspace.activateFileViewerSelecting([url])
-                }
-            })
+                })
             rebuild()
             reloadPreview(url)
             return

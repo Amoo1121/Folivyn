@@ -115,11 +115,11 @@ is observed separately from prefix content. Preview tabs reload manually.
 
 File events are hints and may be coalesced; fresh bounded reads compare against
 the session baseline. This does not eliminate every cross-process save race or
-establish network/cloud-volume behavior. The explicit default-app button leaves
-Folivyn; when Folivyn is itself the default it reveals the file in Finder to avoid
-reopening the same tab repeatedly. External third-party apps were not launched
-as part of these tests.
+establish network/cloud-volume behavior. When Folivyn is itself the default or no
+other app is registered, the read-only action is labeled Show in Finder.
+It never calls back into the same editor or silently changes a reveal to
+an external launch. Tests simulate an association change in each direction.
+External third-party apps were not launched as part of these tests.
 
-Recovery storage is a separate foundation and does not yet establish an enabled
-startup recovery flow. Broader acceptance and release gates remain in the
+The [recovery record](recovery-validation.md) covers startup and interrupted sessions. Broader acceptance and release gates remain in the
 [implementation map](implementation-status.md).

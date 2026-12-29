@@ -177,6 +177,7 @@
 "preview.prefix" = "仅显示文件开头，其余内容尚未解码。";
 "preview.budget" = "预览上限：200 KiB 文本或 2,000 行。";
 "preview.open_system" = "使用默认应用打开…";
+"action.reveal_in_finder" = "在访达中显示";
 "preview.unknown_size" = "无法获取文件大小";
 "preview.file_bytes.one" = "已观察的文件大小：1 字节";
 "preview.file_bytes" = "已观察的文件大小：%lld 字节";

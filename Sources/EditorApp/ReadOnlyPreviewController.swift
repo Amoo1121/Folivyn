@@ -16,6 +16,7 @@ final class ReadOnlyPreviewController: NSViewController {
         var truncated = "Prefix only. The rest of the file has not been decoded."
         var budget = "Preview limit: 200 KiB of text or 2,000 lines."
         var openWithSystem = "Open with System App…"
+        var revealInFinder = "Show in Finder"
         var fileSizeUnknown = "File size unavailable"
         var sourceByteCount: (Int64) -> String = { "File size observed: \($0) bytes" }
         var previewByteCount: (Int) -> String = { "Displayed text: \($0) bytes (excluding BOM)" }
@@ -38,7 +39,10 @@ final class ReadOnlyPreviewController: NSViewController {
 
     private let strings: Strings
     private let reader: Reader
+    private var showingFinderAction = false
+    private let revealInFinder: (URL) -> Bool
     private let onOpenWithSystem: (URL) -> Void
+    private let onReveal: (URL) -> Void
     private let syntax = SyntaxHighlighter()
     private var resumeColors = false
     private let status = NSTextField(wrappingLabelWithString: "")
@@ -49,9 +53,13 @@ final class ReadOnlyPreviewController: NSViewController {
 
     init(strings: Strings = Strings(),
          reader: @escaping Reader = { try TextPreview.read($0) },
+         revealInFinder: @escaping (URL) -> Bool = { _ in false },
+         onReveal: @escaping (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) },
          onOpenWithSystem: @escaping (URL) -> Void) {
         self.strings = strings
         self.reader = reader
+        self.revealInFinder = revealInFinder
+        self.onReveal = onReveal
         self.onOpenWithSystem = onOpenWithSystem
         super.init(nibName: nil, bundle: nil)
     }
@@ -148,6 +156,8 @@ final class ReadOnlyPreviewController: NSViewController {
         errorMessage.stringValue = ""
         errorMessage.isHidden = true
         openButton.isEnabled = LocalDocumentURL.accepts(url)
+        showingFinderAction = openButton.isEnabled && revealInFinder(url)
+        openButton.title = showingFinderAction ? strings.revealInFinder : strings.openWithSystem
         state = .loading
         setStatus(strings.loading)
 
@@ -232,8 +242,14 @@ final class ReadOnlyPreviewController: NSViewController {
 
     @objc func openWithSystem() {
         guard let fileURL, LocalDocumentURL.accepts(fileURL) else { return }
-        // Only explicit user action invokes the host. This controller never
-        // resolves an application, opens a URL, or executes file contents.
+        // A Finder action must stay a reveal even if the file association
+        // changes while the tab is open. Recheck before launching another app.
+        if showingFinderAction || revealInFinder(fileURL) {
+            showingFinderAction = true
+            openButton.title = strings.revealInFinder
+            onReveal(fileURL)
+            return
+        }
         onOpenWithSystem(fileURL)
     }
 

@@ -92,6 +92,7 @@ public enum L10n {
         case previewPrefix = "preview.prefix"
         case previewBudget = "preview.budget"
         case previewOpenSystem = "preview.open_system"
+        case revealInFinder = "action.reveal_in_finder"
         case previewUnknownSize = "preview.unknown_size"
         case previewFileBytes = "preview.file_bytes"
         case previewFileBytesOne = "preview.file_bytes.one"
