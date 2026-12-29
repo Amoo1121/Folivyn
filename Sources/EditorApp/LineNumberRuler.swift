@@ -1,8 +1,8 @@
 import AppKit
 import EditorCore
 
-/// A TextKit 2-only gutter. Source indexing happens off the main actor; drawing
-/// uses already laid-out viewport fragments and never requests whole-file layout.
+/// Source indexing happens off the main actor. Drawing uses already laid-out
+/// viewport fragments and never requests whole-file layout.
 @MainActor
 final class LineNumberRuler: NSRulerView {
     typealias Snapshot = () -> (String, UInt64)
@@ -128,8 +128,11 @@ final class LineNumberRuler: NSRulerView {
     func visibleLabels(maximumFragments: Int = 2_048, maximumVisualLines: Int = 4_096) -> [Label] {
         guard maximumFragments > 0, maximumVisualLines > 0,
               let index = currentIndex, displayedRevision == snapshot().1,
-              let textView = sourceTextView,
-              let layout = textView.textLayoutManager,
+              let textView = sourceTextView else { return [] }
+        if textView.textLayoutManager == nil {
+            return horizontalLabels(in: textView, index: index, limit: min(maximumFragments, maximumVisualLines))
+        }
+        guard let layout = textView.textLayoutManager,
               let content = layout.textContentManager,
               let viewport = layout.textViewportLayoutController.viewportRange else { return [] }
         let origin = textView.textContainerOrigin
@@ -178,5 +181,33 @@ final class LineNumberRuler: NSRulerView {
             return true
         }
         return labels
+    }
+
+    private func horizontalLabels(in textView: NSTextView, index: TextLineIndex, limit: Int) -> [Label] {
+        guard let layout = textView.layoutManager, let container = textView.textContainer else { return [] }
+        let origin = textView.textContainerOrigin
+        let visible = textView.visibleRect.offsetBy(dx: -origin.x, dy: -origin.y)
+        guard !visible.isEmpty else { return [] }
+        let glyphs = layout.glyphRange(forBoundingRectWithoutAdditionalLayout: visible, in: container)
+        var result: [Label] = []
+        var visited = 0
+        layout.enumerateLineFragments(forGlyphRange: glyphs) { frame, _, _, range, stop in
+            guard visited < min(limit, 2_048), frame.minY < visible.maxY else { stop.pointee = true; return }
+            visited += 1
+            guard frame.maxY > visible.minY, range.length > 0 else { return }
+            let offset = layout.characterIndexForGlyph(at: range.location)
+            guard let number = index.lineNumber(atUTF16Offset: offset),
+                  index.insertionRange(forLine: number)?.location == offset else { return }
+            result.append(Label(line: number, textY: origin.y + frame.minY, height: frame.height))
+        }
+        // A final empty line has no glyph to enumerate.
+        let last = layout.extraLineFragmentRect
+        if visited < limit, layout.extraLineFragmentTextContainer === container,
+           !last.isEmpty, last.maxY > visible.minY, last.minY < visible.maxY,
+           result.last?.line != index.lineCount,
+           index.insertionRange(forLine: index.lineCount)?.location == index.utf16Count {
+            result.append(Label(line: index.lineCount, textY: origin.y + last.minY, height: last.height))
+        }
+        return result
     }
 }

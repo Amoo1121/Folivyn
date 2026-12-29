@@ -10,7 +10,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
 
     let id: UUID
-    let textView = FolivynTextView(usingTextLayoutManager: true)
+    let textView: FolivynTextView
+    private(set) var usesLongLineLayout: Bool
     let scrollView = NSScrollView()
     let item = NSTabViewItem()
     let syntax = SyntaxHighlighter()
@@ -28,6 +29,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private(set) var presentation: DocumentPresentation?
     private(set) var fileObservation: DocumentFileObservation?
     let readOnlyURL: URL?
+    let previewReason: FileOpeningDecision.PreviewReason?
     var isReadOnly: Bool { readOnlyURL != nil }
     var documentURL: URL? { readOnlyURL ?? file?.url }
     private(set) var file: LoadedTextFile?
@@ -40,6 +42,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     var changed: (() -> Void)?
     var sourceChanged: (() -> Void)?
     var recoveryChanged: (() -> Void)?
+    var rejectedLongLine: (() -> Void)?
     private(set) var recoveryOriginPath: String?
     private(set) var recoveryEncoding: TextFileEncoding?
     private var recoveredUnsaved = false
@@ -57,8 +60,13 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
     var saveEncoding: TextFileEncoding { file?.encoding ?? recoveryEncoding ?? .utf8 }
 
-    init(id: UUID = UUID(), file: LoadedTextFile? = nil, readOnlyURL: URL? = nil) {
+    init(id: UUID = UUID(), file: LoadedTextFile? = nil, readOnlyURL: URL? = nil,
+         previewReason: FileOpeningDecision.PreviewReason? = nil, longLines: Bool? = nil) {
         self.id = id
+        self.previewReason = previewReason
+        let horizontal = longLines ?? file.map { TextLayoutBudget.layout(for: $0.text) != .wrapped } ?? false
+        self.usesLongLineLayout = horizontal
+        textView = FolivynTextView(usingTextLayoutManager: !horizontal)
         self.readOnlyURL = readOnlyURL
         super.init()
         self.file = readOnlyURL == nil ? file : nil
@@ -87,6 +95,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         textView.minSize = NSSize(width: 0, height: 0)
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.textContainer?.widthTracksTextView = true
+        if horizontal { enableLongLineLayout() }
         textView.delegate = self
         for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
             NotificationCenter.default.addObserver(self, selector: #selector(historyDidChange(_:)),
@@ -111,7 +120,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         scrollView.rulersVisible = true
         lineRuler.onIndexChange = { [weak self] in self?.changed?() }
         lineRuler.refresh()
-        if !isReadOnly {
+        if !isReadOnly && !horizontal {
             decorations = EditorDecorations(textView: textView, snapshot: { [weak self] in
                 guard let self else { return ("", 0) }
                 return (self.textView.string, self.revision)
@@ -127,6 +136,36 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         syntax.highlight(textView: textView, fileURL: file?.url, override: languageOverride)
     }
 
+    /// Use the native non-contiguous layout manager for very long paragraphs.
+    /// Text, IME, selection, edit transactions and undo stay on the same view.
+    private func enableLongLineLayout() {
+        decorations?.invalidate()
+        decorations = nil
+        usesLongLineLayout = true
+        textView.layoutManager?.allowsNonContiguousLayout = true
+        textView.isHorizontallyResizable = true
+        textView.autoresizingMask = []
+        textView.textContainer?.widthTracksTextView = false
+        textView.textContainer?.size = NSSize(width: 100_000_000, height: 100_000_000)
+        scrollView.hasHorizontalScroller = true
+    }
+
+    func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange,
+                  replacementString: String?) -> Bool {
+        guard !isReadOnly else { return false }
+        guard let replacementString, let storage = textView.textStorage else { return true }
+        if storage.length + replacementString.utf16.count <= TextLayoutBudget.wrapLimit { return true }
+        switch TextLayoutBudget.change(in: storage.mutableString, range: range, replacement: replacementString) {
+        case .wrapped: return true
+        case .horizontal:
+            if !usesLongLineLayout { enableLongLineLayout() }
+            return true
+        case .preview:
+            rejectedLongLine?()
+            return false
+        }
+    }
+
     func textDidChange(_ notification: Notification) {
         revision &+= 1
         syntax.highlight(textView: textView, fileURL: file?.url, override: languageOverride)
@@ -140,7 +179,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// Recovery always creates an independent unsaved document. The origin is
     /// a display hint, never a file URL or an authority to overwrite that path.
     convenience init(recovered snapshot: DraftRecoverySnapshot) {
-        self.init(id: snapshot.documentID)
+        self.init(id: snapshot.documentID, longLines: TextLayoutBudget.layout(for: snapshot.text) != .wrapped)
         recoveryOriginPath = snapshot.originPath
         recoveryEncoding = snapshot.encodingHint
         recoveredUnsaved = true
@@ -255,6 +294,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         changed = nil
         sourceChanged = nil
         recoveryChanged = nil
+        rejectedLongLine = nil
         stopFileObservation()
         presentation?.cancel()
         lineRuler.invalidate()
@@ -276,11 +316,14 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         changed?()
     }
 
-    func reload(_ loaded: LoadedTextFile) {
+    func reload(_ loaded: LoadedTextFile, longLines: Bool? = nil) {
         guard !isReadOnly else { return }
         let selection = textView.selectedRange()
         let origin = scrollView.contentView.bounds.origin
         textView.unmarkText()
+        if !usesLongLineLayout, longLines ?? (TextLayoutBudget.layout(for: loaded.text) == .horizontal) {
+            enableLongLineLayout()
+        }
         textView.string = loaded.text
         revision &+= 1
         lineRuler.refresh()

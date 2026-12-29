@@ -16,7 +16,8 @@ final class ExportController: NSObject {
         super.init()
     }
 
-    func run(_ export: DocumentExport) {
+    @discardableResult
+    func run(_ export: DocumentExport, successMessage: String? = nil) -> Task<Void, Never> {
         let label = NSTextField(labelWithString: L10n.text(.exportInProgress))
         let cancel = NSButton(title: L10n.text(.cancel), target: self, action: #selector(cancelExport(_:)))
         cancel.keyEquivalent = "\u{1b}"
@@ -37,7 +38,7 @@ final class ExportController: NSObject {
         window.beginSheet(progress)
         let task = Task.detached(priority: .userInitiated) { try export.write() }
         worker = task
-        Task { @MainActor in
+        return Task { @MainActor in
             let result = await task.result
             worker = nil
             window.endSheet(progress)
@@ -46,7 +47,7 @@ final class ExportController: NSObject {
             switch result {
             case .success:
                 alert.messageText = L10n.format(.exportComplete, export.url.lastPathComponent)
-                alert.informativeText = L10n.format(.exportUnchanged, DocumentFile.maximumReadBytes / 1_024 / 1_024)
+                alert.informativeText = successMessage ?? L10n.format(.exportUnchanged, DocumentFile.maximumReadBytes / 1_024 / 1_024)
                 alert.alertStyle = .informational
             case .failure(is CancellationError):
                 return

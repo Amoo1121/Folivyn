@@ -37,6 +37,12 @@
 "action.previous_tab" = "上一个标签";
 "action.next_tab" = "下一个标签";
 "status.large_text" = "大文本：纯文本模式";
+"status.long_line_layout" = "超长行 · 横向滚动";
+"long_line.title" = "这一行过长，无法编辑";
+"long_line.preview" = "打开时有行超出编辑长度限制";
+"long_line.exported" = "已导出完整草稿，恢复副本仍可用。";
+"long_line.rejected" = "此次修改会使单段正文超过 2,097,152 个 UTF-16 单元。原文未变，请先将输入内容分成较短的行。";
+"long_line.draft" = "草稿中有超长行。你可以把完整正文导出到新文件，恢复副本会继续保留。";
 "status.unsaved" = "未保存";
 "status.disk_changed" = "磁盘文件已变化，请重新加载或另存";
 "status.new_document" = "新文档";

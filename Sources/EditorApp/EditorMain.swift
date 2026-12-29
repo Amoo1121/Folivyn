@@ -306,6 +306,14 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     }
 
     private func addSession(_ session: EditorSession) {
+        session.rejectedLongLine = { [weak self, weak session] in
+            // Leave the native edit/undo transaction before showing an alert.
+            DispatchQueue.main.async {
+                guard let self, let session, session === self.current, self.window.attachedSheet == nil,
+                      NSApp.modalWindow == nil else { return }
+                self.showMessage(L10n.text(.longLineTitle), L10n.text(.longLineRejected))
+            }
+        }
         session.changed = { [weak self, weak session] in
             guard let session else { return }
             self?.refresh(session)
@@ -349,7 +357,10 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         viewMode.setLabel(session.presentation?.structureTitle ?? "", forSegment: 1)
         viewMode.selectedSegment = session.presentation?.showsStructure == true ? 1 : 0
         if session.isReadOnly {
-            status.stringValue = [L10n.text(.readOnlyPreview), session.documentURL?.path ?? ""].joined(separator: "  ·  ")
+            var parts = [L10n.text(.readOnlyPreview)]
+            if session.previewReason == .longLine { parts.append(L10n.text(.longLinePreview)) }
+            parts.append(session.documentURL?.path ?? "")
+            status.stringValue = parts.joined(separator: "  ·  ")
             status.toolTip = status.stringValue
             return
         }
@@ -363,6 +374,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
             }
         } else if session.lineRuler.lastError != nil { parts.append(L10n.text(.lineIndexUnavailable)) }
         if session.syntax.isLimited { parts.append(L10n.text(.largeText)) }
+        if session.usesLongLineLayout { parts.append(L10n.text(.longLineLayout)) }
         if dirty { parts.append(L10n.text(.unsaved)) }
         if session.diskChanged { parts.append(L10n.text(.diskChanged)) }
         parts.append(session.file?.url.path ?? L10n.text(.newDocument))
@@ -463,11 +475,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
                 continue
             }
             do {
-                let session: EditorSession
-                switch try FileOpeningDecision.open(url) {
-                case .editable(let loaded): session = EditorSession(file: loaded)
-                case .preview(let url): session = EditorSession(readOnlyURL: url)
-                }
+                let session = try FileOpeningDecision.open(url).makeSession()
                 if sessions.count == 1, let empty = sessions.first, !empty.dirty, empty.documentURL == nil, empty.textView.string.isEmpty {
                     empty.detach()
                     tabs.removeTabViewItem(empty.item)
@@ -583,8 +591,8 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
             // Apply the same classification as Open before replacing text. A
             // file that became binary/oversized must not enter an editable buffer.
             switch try FileOpeningDecision.reload(original) {
-            case .editable(let loaded):
-                session.reload(loaded)
+            case .editable(let loaded, let horizontal):
+                session.reload(loaded, longLines: horizontal)
                 window.makeFirstResponder(session.presentation?.preferredResponder)
             case .preview:
                 showMessage(L10n.text(.readOnlyPreview), L10n.text(.reloadRequiresPreview))
@@ -652,6 +660,10 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
                 case .later: break
                 case .restoreAll:
                     for draft in scan.drafts {
+                        if TextLayoutBudget.layout(for: draft.snapshot.text) == .preview {
+                            await offerLongDraftExport(draft.snapshot)
+                            continue
+                        }
                         let claimed = try await recovery.claim(draft, as: UUID())
                         let session = EditorSession(recovered: claimed.snapshot)
                         addSession(session)
@@ -665,6 +677,24 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
                 showMessage(L10n.text(.recoveryTitle), L10n.text(.recoveryUnavailableMessage))
             }
         }
+    }
+
+    private func offerLongDraftExport(_ draft: DraftRecoverySnapshot) async {
+        let panel = NSSavePanel()
+        panel.title = L10n.text(.longLineTitle)
+        panel.message = L10n.text(.longLineDraft)
+        panel.prompt = L10n.text(.exportPrompt)
+        panel.nameFieldStringValue = DocumentSavePanel.copyName(
+            draft.originPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Untitled.txt")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let target = url.standardizedFileURL.resolvingSymlinksInPath()
+        guard !sessions.contains(where: { $0.documentURL == target }),
+              draft.originPath.map({ URL(fileURLWithPath: $0).resolvingSymlinksInPath() }) != target else {
+            showMessage(L10n.text(.copyLocationTitle), L10n.text(.exportNewName))
+            return
+        }
+        let export = DocumentExport(text: draft.text, url: url, encoding: draft.encodingHint ?? .utf8)
+        await ExportController(window: window).run(export, successMessage: L10n.text(.longLineExported)).value
     }
 
     private func confirmClose(_ session: EditorSession) -> Bool {

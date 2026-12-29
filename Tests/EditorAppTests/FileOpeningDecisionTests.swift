@@ -16,7 +16,7 @@ final class FileOpeningDecisionTests: XCTestCase {
         XCTAssertThrowsError(try FileOpeningDecision.reload(file)) { error in
             XCTAssertEqual(error as? DocumentFileError, .externalConflict(file.url))
         }
-        guard case .editable(let opened) = try FileOpeningDecision.open(url) else {
+        guard case .editable(let opened, _) = try FileOpeningDecision.open(url) else {
             return XCTFail("Opening the link explicitly should still follow its target")
         }
         XCTAssertEqual(opened.url, other.url)
@@ -31,7 +31,7 @@ final class FileOpeningDecisionTests: XCTestCase {
             let url = directory.appendingPathComponent(encoding.rawValue + ".txt")
             let original = try DocumentFile.save(source, to: url, encoding: encoding)
             let bytes = try Data(contentsOf: url)
-            guard case .editable(let loaded) = try FileOpeningDecision.open(url) else {
+            guard case .editable(let loaded, _) = try FileOpeningDecision.open(url) else {
                 XCTFail("Valid \(encoding) text should remain editable"); continue
             }
             XCTAssertEqual(loaded.url, original.url)
@@ -89,7 +89,7 @@ final class FileOpeningDecisionTests: XCTestCase {
         try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: url)
         let before = try FileManager.default.attributesOfItem(atPath: url.path)
         try assertPreview(url)
-        guard case .preview(let resolved) = try FileOpeningDecision.open(alias) else {
+        guard case .preview(let resolved, _) = try FileOpeningDecision.open(alias) else {
             return XCTFail("The same oversized file reached through a symlink must remain read-only")
         }
         XCTAssertEqual(resolved, url.resolvingSymlinksInPath())
@@ -120,7 +120,7 @@ final class FileOpeningDecisionTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("large.py")
         try createLargeFile(url)
-        guard case .preview(let canonical) = try FileOpeningDecision.open(url) else { return XCTFail("Expected preview") }
+        guard case .preview(let canonical, _) = try FileOpeningDecision.open(url) else { return XCTFail("Expected preview") }
         let session = EditorSession(readOnlyURL: canonical)
         let other = EditorSession()
         defer { cleanUp(session); cleanUp(other) }
@@ -220,7 +220,7 @@ final class FileOpeningDecisionTests: XCTestCase {
     }
 
     private func assertPreview(_ url: URL, file: StaticString = #filePath, line: UInt = #line) throws {
-        guard case .preview(let canonical) = try FileOpeningDecision.open(url) else {
+        guard case .preview(let canonical, _) = try FileOpeningDecision.open(url) else {
             return XCTFail("Expected a read-only preview", file: file, line: line)
         }
         XCTAssertEqual(canonical, url.standardizedFileURL.resolvingSymlinksInPath(), file: file, line: line)
