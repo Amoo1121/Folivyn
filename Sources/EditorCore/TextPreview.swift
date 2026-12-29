@@ -1,7 +1,8 @@
-import Darwin
 import Foundation
 
 public struct LoadedTextPreview: Sendable {
+    /// Size reported by the same descriptor that supplied this prefix.
+    public let sourceByteCount: Int64
     public let text: String
     public let encoding: TextFileEncoding
     /// The preview omits source text because of its byte or line budget.
@@ -47,7 +48,7 @@ public enum TextPreview {
         try checkCancellation(isCancelled)
         guard url.isFileURL else { throw DocumentFileError.invalidURL(url) }
         let target = url.standardizedFileURL.resolvingSymlinksInPath()
-        let bytes = try readPrefix(target, limit: byteLimit + 7, isCancelled: isCancelled)
+        let (bytes, size) = try readPrefix(target, limit: byteLimit + 7, isCancelled: isCancelled)
         try checkCancellation(isCancelled)
         let decoded: (text: String, encoding: TextFileEncoding, truncated: Bool)
         if bytes.starts(with: [0xFF, 0xFE]) {
@@ -65,49 +66,38 @@ public enum TextPreview {
         let limited = try limitLines(decoded.text, to: lineLimit, isCancelled: isCancelled)
         try checkCancellation(isCancelled)
         return LoadedTextPreview(
-            text: limited.text,
+            sourceByteCount: size, text: limited.text,
             encoding: decoded.encoding,
             truncated: decoded.truncated || limited.truncated
         )
     }
 
-    private static func readPrefix(_ url: URL, limit: Int,
-                                   isCancelled: @Sendable () -> Bool) throws -> [UInt8] {
-        // Nonblocking open prevents a FIFO (including a path replaced between
-        // resolution and open) from waiting for a writer. Validate the opened FD,
-        // rather than relying on metadata for a potentially different path.
+    /// The caller already resolved a user-supplied link. Never resolve the
+    /// final component again if another process replaces it before open.
+    static func readPrefix(_ url: URL, limit: Int,
+                           isCancelled: @Sendable () -> Bool) throws -> ([UInt8], Int64) {
         try checkCancellation(isCancelled)
-        let descriptor = Darwin.open(url.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
-        guard descriptor >= 0 else { throw readError(url, code: errno) }
-        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        defer { try? handle.close() }
-        var attributes = stat()
-        guard fstat(descriptor, &attributes) == 0 else { throw readError(url, code: errno) }
-        guard attributes.st_mode & S_IFMT == S_IFREG else {
-            throw DocumentFileError.notRegularFile(url)
-        }
         do {
-            var data = Data()
-            data.reserveCapacity(limit)
-            while data.count < limit {
-                try checkCancellation(isCancelled)
-                // Check between bounded reads. A synchronous kernel read already
-                // in progress cannot itself be interrupted by Task cancellation.
-                guard let chunk = try handle.read(upToCount: min(limit - data.count, 16 * 1_024)),
-                      !chunk.isEmpty else { break }
-                data.append(chunk)
+            return try RegularFileReader.withFile(at: url) { handle, size in
+                var data = Data()
+                data.reserveCapacity(limit)
+                while data.count < limit {
+                    try checkCancellation(isCancelled)
+                    // Check between bounded reads. A synchronous kernel read already
+                    // in progress cannot itself be interrupted by Task cancellation.
+                    guard let chunk = try handle.read(upToCount: min(limit - data.count, 16 * 1_024)),
+                          !chunk.isEmpty else { break }
+                    data.append(chunk)
+                }
+                return (Array(data), size)
             }
-            return Array(data)
+        } catch let error as DocumentFileError {
+            throw error
         } catch is CancellationError {
             throw CancellationError()
         } catch {
             throw DocumentFileError.readFailed(url, reason: error.localizedDescription)
         }
-    }
-
-    private static func readError(_ url: URL, code: Int32) -> DocumentFileError {
-        if code == ENOENT { return .fileNotFound(url) }
-        return .readFailed(url, reason: String(cString: strerror(code)))
     }
 
     private static func decodeUTF8(

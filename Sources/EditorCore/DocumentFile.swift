@@ -1,5 +1,4 @@
 import CryptoKit
-import Darwin
 import Foundation
 
 /// Supports encodings that can be detected safely without guessing.
@@ -277,35 +276,23 @@ public enum DocumentFile {
 
         do {
             try beforeOpen?()
-            // Path metadata is only a preflight. Another process can replace
-            // that path with a FIFO, directory, symlink, or larger regular file.
-            // Nonblocking open cannot wait for a FIFO writer; only an actual
-            // regular descriptor is allowed to reach the bounded read loop.
-            let descriptor = url.withUnsafeFileSystemRepresentation { path in
-                path.map { Darwin.open($0, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC) } ?? -1
-            }
-            guard descriptor >= 0 else { throw readError(url, code: errno) }
-            let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-            defer { try? handle.close() }
-            var opened = stat()
-            guard fstat(descriptor, &opened) == 0 else { throw readError(url, code: errno) }
-            guard opened.st_mode & S_IFMT == S_IFREG else { throw DocumentFileError.notRegularFile(url) }
-            guard opened.st_size >= 0 else { throw readError(url, code: EINVAL) }
-            guard opened.st_size <= Int64(maximumReadBytes) else {
-                throw DocumentFileError.tooLarge(actualBytes: opened.st_size, limitBytes: maximumReadBytes)
-            }
-            try afterValidation?()
-            var data = Data()
-            data.reserveCapacity(Int(opened.st_size))
-            // Bound the actual read too: metadata can become stale while another process writes.
-            while let chunk = try handle.read(upToCount: min(1_024 * 1_024, maximumReadBytes + 1 - data.count)),
-                  !chunk.isEmpty {
-                data.append(chunk)
-                guard data.count <= maximumReadBytes else {
-                    throw DocumentFileError.tooLarge(actualBytes: Int64(data.count), limitBytes: maximumReadBytes)
+            return try RegularFileReader.withFile(at: url) { handle, size in
+                guard size <= Int64(maximumReadBytes) else {
+                    throw DocumentFileError.tooLarge(actualBytes: size, limitBytes: maximumReadBytes)
                 }
+                try afterValidation?()
+                var data = Data()
+                data.reserveCapacity(Int(size))
+                // Bound the actual read too: metadata can become stale while another process writes.
+                while let chunk = try handle.read(upToCount: min(1_024 * 1_024, maximumReadBytes + 1 - data.count)),
+                      !chunk.isEmpty {
+                    data.append(chunk)
+                    guard data.count <= maximumReadBytes else {
+                        throw DocumentFileError.tooLarge(actualBytes: Int64(data.count), limitBytes: maximumReadBytes)
+                    }
+                }
+                return data
             }
-            return data
         } catch let error as DocumentFileError {
             throw error
         } catch {
@@ -316,11 +303,6 @@ public enum DocumentFile {
             }
             throw DocumentFileError.readFailed(url, reason: error.localizedDescription)
         }
-    }
-
-    private static func readError(_ url: URL, code: Int32) -> DocumentFileError {
-        if code == ENOENT { return .fileNotFound(url) }
-        return .readFailed(url, reason: NSError(domain: NSPOSIXErrorDomain, code: Int(code)).localizedDescription)
     }
 
     private static func decode(_ data: Data) throws -> (text: String, encoding: TextFileEncoding) {

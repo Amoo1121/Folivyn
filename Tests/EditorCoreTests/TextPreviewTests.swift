@@ -184,6 +184,25 @@ final class TextPreviewTests: XCTestCase {
         XCTAssertEqual((try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber)?.intValue, 0o400)
     }
 
+    func testIntentionalLinkResolvesButASubstitutedLinkCannotRedirectThePrefix() throws {
+        let url = try file(Data("source".utf8)).resolvingSymlinksInPath()
+        let other = try file(Data("different".utf8))
+        let link = directory.appendingPathComponent("user-link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: url)
+        let result = try TextPreview.read(link, byteLimit: 3)
+        XCTAssertEqual(result.text, "sou")
+        XCTAssertEqual(result.sourceByteCount, 6)
+        XCTAssertTrue(result.truncated)
+        let resolved = link.resolvingSymlinksInPath()
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.createSymbolicLink(at: url, withDestinationURL: other)
+        XCTAssertThrowsError(try TextPreview.readPrefix(resolved, limit: 10, isCancelled: { false })) {
+            guard case .readFailed(let failed, _) = $0 as? DocumentFileError else { return XCTFail("\($0)") }
+            XCTAssertEqual(failed, url)
+        }
+        XCTAssertEqual(try Data(contentsOf: other), Data("different".utf8))
+    }
+
     func testCancellationBeforeReadingDoesNotAttemptTheMissingFile() {
         let missing = directory.appendingPathComponent("cancelled-before-open")
         XCTAssertThrowsError(try TextPreview.read(missing, isCancelled: { true })) {

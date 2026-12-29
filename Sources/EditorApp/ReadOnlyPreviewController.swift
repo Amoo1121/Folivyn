@@ -159,13 +159,17 @@ final class ReadOnlyPreviewController: NSViewController {
             if Task.isCancelled {
                 return ReadResult(result: .failure(CancellationError()), byteCount: nil)
             }
-            // This metadata is informative only. TextPreview independently
-            // validates its opened descriptor and enforces all read budgets.
-            let target = url.standardizedFileURL.resolvingSymlinksInPath()
-            let attributes = try? FileManager.default.attributesOfItem(atPath: target.path)
-            let bytes = attributes?[.type] as? FileAttributeType == .typeRegular
-                ? (attributes?[.size] as? NSNumber)?.int64Value : nil
-            return ReadResult(result: Result { try read(url) }, byteCount: bytes)
+            do {
+                let preview = try read(url)
+                return ReadResult(result: .success(preview), byteCount: preview.sourceByteCount)
+            } catch {
+                // No prefix was returned. A fallback lookup only informs the error message.
+                let target = url.standardizedFileURL.resolvingSymlinksInPath()
+                let attributes = try? FileManager.default.attributesOfItem(atPath: target.path)
+                let bytes = attributes?[.type] as? FileAttributeType == .typeRegular
+                    ? (attributes?[.size] as? NSNumber)?.int64Value : nil
+                return ReadResult(result: .failure(error), byteCount: bytes)
+            }
         }
         readTask = task
         let result = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
