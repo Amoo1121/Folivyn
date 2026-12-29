@@ -49,6 +49,9 @@ The script builds an arm64 release app and signs it locally. It selects `/Applic
 | Next / previous match | `⌘G` / `⇧⌘G` |
 | Find selected text | `⌘E` |
 | Previous / next tab | `⇧⌘[` / `⇧⌘]` |
+| Select one of the first nine tabs | `⌘1` – `⌘9` |
+
+The Tabs menu lists every open file. Tabs with the same name show the folders that distinguish them. Hover over a file tab to see its full path.
 
 A dot next to a tab's name indicates unsaved changes. The status bar shows its encoding, language, path, and any detected external changes. Local file events update the external-change indicator, including atomic replacements. The app also checks when becoming active and before saving; reloading is manual.
 

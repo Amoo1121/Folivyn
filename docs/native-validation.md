@@ -1,5 +1,24 @@
 # Folivyn native acceptance validation
 
+## Multiple tabs, 2026-12-30
+
+An offline Simplified Chinese Release run opened two local files named
+`settings.toml`, each in a directory named `src`. The tabs and Tabs menu
+distinguished `alpha/src` from `beta/src`. Command-1 and Command-2 moved
+focus to the corresponding source. Applying a TOML comment marked just
+the first tab and menu item. Selecting that menu item returned to the edit.
+The Reload prompt identified `alpha/src`. Cancel preserved the edit and
+Undo restored the original source. Closing it shortened the remaining tab
+to its filename. Both files were unchanged after a clean exit.
+
+`DocumentTabsTests` covers numbering, label collisions, selection state,
+shortcut assignments through nine, blocked and stale menu actions,
+Save As, and relabeling on close. These tests use session identifiers
+and the existing text storage.
+
+## October 2026 baseline
+
+
 Test dates: 2026-10-26 to 2026-10-27. Final code revision: `3f93066`.
 
 Environment: macOS 26.5.1 (25F80), arm64, Mac16,10, 16 GiB RAM;

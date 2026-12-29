@@ -16,9 +16,10 @@ enum EditorMain {
 @MainActor
 final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTabViewDelegate, NSUserInterfaceValidations {
     private var window: FolivynWindow!
-    private let tabs = NSTabView()
+    private let documents = DocumentTabs()
+    private var tabs: NSTabView { documents.view }
     private let status = NSTextField(labelWithString: "")
-    private var sessions: [EditorSession] = []
+    private var sessions: [EditorSession] { documents.sessions }
     private var reloadButton: NSButton!
     private var saveButton: NSButton!
     private let viewMode = NSSegmentedControl()
@@ -34,9 +35,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     private var launchTab: UUID?
     private var recentFiles: RecentFilesCoordinator!
 
-    private var current: EditorSession? {
-        sessions.first { $0.id == tabs.selectedTabViewItem?.identifier as? UUID }
-    }
+    private var current: EditorSession? { documents.current }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMenu()
@@ -187,10 +186,11 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         addAction(L10n.text(.toggleLineComment), #selector(toggleLineComment), "/", to: edit)
         addMenu(L10n.text(.editMenu), menu: edit, to: bar)
 
-        let view = NSMenu(title: L10n.text(.tabsMenu))
-        addAction(L10n.text(.previousTab), #selector(previousTab), "[", modifiers: [.command, .shift], to: view)
-        addAction(L10n.text(.nextTab), #selector(nextTab), "]", modifiers: [.command, .shift], to: view)
-        addMenu(L10n.text(.tabsMenu), menu: view, to: bar)
+        documents.canNavigate = { [weak self] in
+            guard let self, let window, !terminationPending else { return false }
+            return window.attachedSheet == nil && NSApp.modalWindow == nil
+        }
+        addMenu(documents.menu.title, menu: documents.menu, to: bar)
         NSApp.mainMenu = bar
     }
 
@@ -345,14 +345,12 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
             else { recovery?.clear(documentID: session.id) }
         }
         session.startFileObservation()
-        sessions.append(session)
-        tabs.addTabViewItem(session.item)
+        documents.add(session, select: select)
         guard select else {
             session.presentation?.hidePreview()
             refresh(session)
             return
         }
-        tabs.selectTabViewItem(session.item)
         refresh()
         window.makeFirstResponder(session.presentation?.preferredResponder)
     }
@@ -372,8 +370,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     private func refresh(_ changedSession: EditorSession? = nil) {
         guard let session = changedSession ?? current else { return }
         let dirty = session.dirty
-        let label = session.name + (dirty ? " •" : "")
-        if session.item.label != label { session.item.label = label }
+        documents.update(session, dirty: dirty)
         // Background work updates only its own tab, never the active window.
         guard session === current else { return }
         let title = L10n.format(.windowTitle, session.name, L10n.appName)
@@ -528,9 +525,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
             if select, sessions.count == 1, let empty = sessions.first,
                empty.id == launchTab, empty.revision == 0, !empty.dirty,
                empty.languageOverride == nil, empty.documentURL == nil, empty.textView.string.isEmpty {
-                empty.detach()
-                tabs.removeTabViewItem(empty.item)
-                sessions.removeAll()
+                documents.remove(empty)
             }
             addSession(loaded.makeSession(), select: select)
             recentFiles.noteSuccessfulOpen(loaded.url)
@@ -613,7 +608,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         guard let session = current, let request = DocumentReload(session) else { return }
         if session.dirty {
             let alert = NSAlert()
-            alert.messageText = L10n.format(.reloadTitle, session.name)
+            alert.messageText = L10n.format(.reloadTitle, documents.title(for: session))
             alert.informativeText = L10n.text(.reloadMessage)
             alert.addButton(withTitle: L10n.text(.cancel))
             alert.addButton(withTitle: L10n.text(.discardAndReload))
@@ -752,7 +747,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         guard session.dirty else { return true }
         tabs.selectTabViewItem(session.item)
         let alert = NSAlert()
-        alert.messageText = L10n.format(.closeTitle, session.name)
+        alert.messageText = L10n.format(.closeTitle, documents.title(for: session))
         alert.informativeText = L10n.text(.closeMessage)
         alert.addButton(withTitle: L10n.text(.save))
         alert.addButton(withTitle: L10n.text(.cancel))
@@ -775,17 +770,8 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         if sessions.count == 1 { window.performClose(nil); return }
         guard confirmClose(session) else { return }
         recovery?.clear(documentID: session.id)
-        session.detach()
-        sessions.removeAll { $0 === session }
-        tabs.removeTabViewItem(session.item)
+        documents.remove(session)
         refresh()
-    }
-    @objc private func nextTab() { cycleTab(1) }
-    @objc private func previousTab() { cycleTab(-1) }
-    private func cycleTab(_ offset: Int) {
-        guard window.attachedSheet == nil else { return }
-        guard let session = current, let index = sessions.firstIndex(where: { $0 === session }) else { return }
-        tabs.selectTabViewItem(sessions[(index + offset + sessions.count) % sessions.count].item)
     }
     @objc private func showAbout() {
         showMessage(L10n.appName, L10n.format(.aboutMessage, DocumentFile.maximumReadBytes / 1_024 / 1_024))

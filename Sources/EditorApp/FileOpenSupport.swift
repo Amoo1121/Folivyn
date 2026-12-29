@@ -210,11 +210,8 @@ final class RecentFilesCoordinator: NSObject, NSMenuDelegate {
         var seen = Set<URL>()
         let urls = store.recentDocumentURLs.compactMap(FileDropURLs.canonicalLocalURL).filter { seen.insert($0).inserted }
         let visible = Array(urls.prefix(min(32, max(0, store.maximumRecentDocumentCount))))
-        let nameCounts = Dictionary(grouping: visible, by: \.lastPathComponent)
-        for url in visible {
-            let name = Self.singleLine(url.lastPathComponent)
-            let title = (nameCounts[url.lastPathComponent]?.count ?? 0) > 1
-                ? name + " — " + Self.singleLine(url.deletingLastPathComponent().path) : name
+        let titles = FileDisplay.titles(visible.map { ($0.lastPathComponent, $0) })
+        for (url, title) in zip(visible, titles) {
             let item = NSMenuItem(title: title, action: #selector(openRecentItem(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = url
@@ -245,10 +242,5 @@ final class RecentFilesCoordinator: NSObject, NSMenuDelegate {
         guard sender.menu === menu, sender.action == #selector(clearFromMenu(_:)) else { return }
         store.clear()
         rebuildMenu()
-    }
-
-    private static func singleLine(_ value: String) -> String {
-        String(value.unicodeScalars.prefix(160)).replacingOccurrences(of: "\r", with: " ")
-            .replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\t", with: " ")
     }
 }
