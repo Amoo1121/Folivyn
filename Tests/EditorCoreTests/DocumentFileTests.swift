@@ -152,6 +152,30 @@ final class DocumentFileTests: XCTestCase {
         XCTAssertEqual(try DocumentFile.read(target).text, "changed")
     }
 
+    func testSaveRefusesRedirectedPathEvenWhenTheTargetHasIdenticalBytes() throws {
+        let url = directory.appendingPathComponent("source.txt")
+        let loaded = try DocumentFile.save("identical", to: url, encoding: .utf8)
+        let other = directory.appendingPathComponent("different.txt")
+        try Data("identical".utf8).write(to: other)
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.createSymbolicLink(at: url, withDestinationURL: other)
+        XCTAssertThrowsError(try DocumentFile.save("my change", to: loaded.url, encoding: .utf8,
+                                                   expectedSnapshot: loaded.diskSnapshot)) { error in
+            guard case .externalConflict = error as? DocumentFileError else { return XCTFail("\(error)") }
+        }
+        XCTAssertEqual(try Data(contentsOf: other), Data("identical".utf8))
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: url.path), other.path)
+    }
+
+    func testSameBytesAtTheSamePathAfterAtomicReplacementStillPermitSave() throws {
+        let url = directory.appendingPathComponent("replace.txt")
+        let loaded = try DocumentFile.save("same", to: url, encoding: .utf8)
+        try Data("same".utf8).write(to: url, options: .atomic)
+        let saved = try DocumentFile.save("next", to: url, encoding: .utf8, expectedSnapshot: loaded.diskSnapshot)
+        XCTAssertEqual(saved.url, loaded.url)
+        XCTAssertEqual(try Data(contentsOf: url), Data("next".utf8))
+    }
+
     func testHardLinkedFilesCanBeReadButSaveIsRefused() throws {
         let first = directory.appendingPathComponent("first.txt")
         let second = directory.appendingPathComponent("second.txt")

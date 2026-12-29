@@ -1,5 +1,21 @@
 # Save destination consent and race validation
 
+## Redirected path retest on 2026-12-30
+
+Two regression tests reproduced a missed change notification and a write
+to an unintended file. The original name became a symbolic link to another
+file with identical bytes. The old digest alone accepted both. Snapshots
+now include the canonical URL captured at read or panel confirmation.
+Ordinary Save retains that expectation even when the path changes, and
+Reload checks it before adopting a new document.
+
+The 67 focused file, session and observation tests passed after the fix.
+Opening an existing symlink explicitly still follows it. An atomic replacement
+at the same path with the same bytes still permits a subsequent save. These
+checks do not close the race between final validation and replacement.
+
+## Initial save panel validation
+
 2026-11-04, Apple M4 / macOS 26.5.1, local arm64 Release app.
 
 ## Corrected behavior

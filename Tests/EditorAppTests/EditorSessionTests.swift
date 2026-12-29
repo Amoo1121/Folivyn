@@ -24,6 +24,25 @@ final class EditorSessionTests: XCTestCase {
     }
 
     @MainActor
+    func testDiskCheckReportsRedirectionEvenWhenAnotherFileHasTheSameBytes() async throws {
+        _ = NSApplication.shared
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("source.txt")
+        let loaded = try DocumentFile.save("original", to: url, encoding: .utf8)
+        let session = EditorSession(file: loaded)
+        defer { session.detach() }
+        let check = try XCTUnwrap(session.beginDiskChangeCheck())
+        let other = directory.appendingPathComponent("other.txt")
+        try FileManager.default.moveItem(at: url, to: other)
+        try FileManager.default.createSymbolicLink(at: url, withDestinationURL: other)
+        session.finishDiskChangeCheck(check, result: try DocumentFile.read(url))
+        XCTAssertTrue(session.diskChanged)
+        XCTAssertEqual(session.file?.url, loaded.url)
+        XCTAssertFalse(session.dirty)
+    }
+
+    @MainActor
     func testDiskChecksIgnoreOlderResultsThatFinishAfterNewerChecks() async throws {
         _ = NSApplication.shared
         let directory = try makeTemporaryDirectory()

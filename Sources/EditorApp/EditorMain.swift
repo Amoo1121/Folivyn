@@ -528,7 +528,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
             showMessage(L10n.text(.alreadyOpenTitle), L10n.format(.alreadyOpenMessage, other.name))
             return false
         }
-        let sameFile = canonical == session.file?.url
+        let sameFile = !chosen || canonical == session.file?.url
         do {
             let saved = try DocumentFile.save(session.textView.string, to: url,
                 encoding: encoding,
@@ -554,7 +554,8 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     @objc private func reloadDocument() {
         guard window.attachedSheet == nil else { return }
         if current?.isReadOnly == true { current?.presentation?.reloadPreview(); return }
-        guard let session = current, let source = session.file?.url else { return }
+        guard let session = current, let original = session.file else { return }
+        let source = original.url
         if session.dirty {
             let alert = NSAlert()
             alert.messageText = L10n.format(.reloadTitle, session.name)
@@ -581,7 +582,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         do {
             // Apply the same classification as Open before replacing text. A
             // file that became binary/oversized must not enter an editable buffer.
-            switch try FileOpeningDecision.open(source) {
+            switch try FileOpeningDecision.reload(original) {
             case .editable(let loaded):
                 session.reload(loaded)
                 window.makeFirstResponder(session.presentation?.preferredResponder)

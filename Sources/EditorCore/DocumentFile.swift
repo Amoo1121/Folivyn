@@ -35,12 +35,15 @@ public enum TextFileEncoding: String, CaseIterable, Sendable {
     }
 }
 
-/// A byte-level snapshot: touching a file without changing its contents is not a conflict.
+/// A path-bound byte snapshot. Touching or atomically replacing a file with
+/// identical bytes at its original path is fine. Redirecting that path is not.
 public struct DiskSnapshot: Equatable, Sendable {
     public let byteCount: Int
+    fileprivate let destination: URL
     private let digest: Data
 
-    fileprivate init(_ data: Data) {
+    fileprivate init(_ data: Data, at destination: URL) {
+        self.destination = destination
         byteCount = data.count
         digest = Data(SHA256.hash(data: data))
     }
@@ -116,7 +119,7 @@ public enum DocumentFile {
             url: target,
             text: decoded.text,
             encoding: decoded.encoding,
-            diskSnapshot: DiskSnapshot(data)
+            diskSnapshot: DiskSnapshot(data, at: target)
         )
     }
 
@@ -126,7 +129,7 @@ public enum DocumentFile {
     public static func snapshotIfPresent(_ url: URL) throws -> DiskSnapshot? {
         let target = try canonicalURL(url)
         do {
-            return DiskSnapshot(try readBytes(target))
+            return DiskSnapshot(try readBytes(target), at: target)
         } catch DocumentFileError.fileNotFound {
             return nil
         }
@@ -160,6 +163,9 @@ public enum DocumentFile {
         beforeNewFilePublish: (() throws -> Void)?
     ) throws -> LoadedTextFile {
         let target = try canonicalURL(url)
+        if let expectedSnapshot, expectedSnapshot.destination != target {
+            throw DocumentFileError.externalConflict(url)
+        }
         let byteCount = encoding.byteCount(for: text)
         guard byteCount <= maximumReadBytes else {
             throw DocumentFileError.tooLarge(actualBytes: Int64(byteCount), limitBytes: maximumReadBytes)
@@ -187,7 +193,7 @@ public enum DocumentFile {
                 } catch DocumentFileError.fileNotFound {
                     throw DocumentFileError.externalConflict(target)
                 }
-                guard DiskSnapshot(currentData) == expectedSnapshot else {
+                guard DiskSnapshot(currentData, at: target) == expectedSnapshot else {
                     throw DocumentFileError.externalConflict(target)
                 }
                 if currentData == data {
@@ -209,7 +215,7 @@ public enum DocumentFile {
         } catch {
             throw DocumentFileError.saveFailed(target, reason: error.localizedDescription)
         }
-        return LoadedTextFile(url: target, text: text, encoding: encoding, diskSnapshot: DiskSnapshot(data))
+        return LoadedTextFile(url: target, text: text, encoding: encoding, diskSnapshot: DiskSnapshot(data, at: target))
     }
 
     /// Writes all text to a new file even if it exceeds the editor's read limit.

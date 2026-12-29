@@ -4,6 +4,25 @@ import XCTest
 @testable import EditorApp
 
 final class FileOpeningDecisionTests: XCTestCase {
+    func testReloadDoesNotAdoptANewSymlinkButOpeningItIsExplicit() throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("source.txt")
+        let file = try DocumentFile.save("before", to: url, encoding: .utf8)
+        let target = directory.appendingPathComponent("different.txt")
+        let other = try DocumentFile.save("different document", to: target, encoding: .utf8)
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.createSymbolicLink(at: url, withDestinationURL: target)
+        XCTAssertThrowsError(try FileOpeningDecision.reload(file)) { error in
+            XCTAssertEqual(error as? DocumentFileError, .externalConflict(file.url))
+        }
+        guard case .editable(let opened) = try FileOpeningDecision.open(url) else {
+            return XCTFail("Opening the link explicitly should still follow its target")
+        }
+        XCTAssertEqual(opened.url, other.url)
+        XCTAssertEqual(opened.text, other.text)
+    }
+
     func testSupportedTextEncodingsRemainEditableWithoutChangingBytes() throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
