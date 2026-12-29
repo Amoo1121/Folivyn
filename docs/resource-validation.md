@@ -1,0 +1,55 @@
+# Resource measurements
+
+## How to reproduce
+
+Build the local release and create a new set of test files. The manifest in
+the printed directory gives the size and SHA-256 of every file. Keep the
+sampler output outside that directory so it cannot trigger a document watch.
+
+```sh
+./scripts/build-app.sh
+python3 scripts/create-validation-fixtures.py --benchmarks
+xcrun swiftc -O scripts/sample-resources.swift -o build/sample-resources
+```
+
+Launch Folivyn, verify the PID of the instance under test, and leave the app
+idle after the document and line numbers appear. Run the following command
+with its PID in place of 1234. It exits with an error if the process
+disappears, its PID is reused or a sample misses its deadline by 500 ms.
+
+```sh
+build/sample-resources 1234 60 > build/idle.json
+```
+
+The standalone tool samples Darwin's `proc_pid_rusage` once per second. The
+first and last readings span the requested interval. Physical footprint is
+reported in bytes and MiB. Lifetime peak includes all activity since launch.
+The change in user and system Mach ticks, converted with the host timebase,
+is divided by elapsed time to give CPU use as a percentage of one core. The
+tool is excluded from the application. Keep other processes such as the
+Finder preview extension in separate reports.
+
+## Initial run on 2026-12-30
+
+Apple M4, macOS 26.5.1, Swift 6.3.3. The arm64 Release built from the code in
+`ed94722` ran with network access denied, English UI and an isolated recovery
+folder. Main executable SHA-256
+`e194e8b0b3862d38fa5ea5a3d370489442f44617d1a250dcdf82c8236ec6fe20`.
+The app contained 1,505,901 bytes, including the extension and license.
+
+| Window | Physical footprint (MiB) | Lifetime peak (MiB) | CPU time over 60 s | CPU (% of a core) |
+| --- | ---: | ---: | ---: | ---: |
+| One empty Untitled tab | 38.14 | 95.84 | 0.69 ms | 0.0011 |
+| One 10 MiB source tab | 113.31–113.35 | 197.45 | 0.86 ms | 0.0014 |
+
+The second interval followed the first in the same process. The file open
+panel replaced the empty tab. Each interval included 61 readings and no
+interaction with the editor. The file `ordinary-10m.py` has 104,858 logical
+lines, a final unterminated line, and SHA-256
+`e9d7278a873d293bd688a9772937fb0c5c47f24b4ffad5cab7af633594828c7f`.
+The first viewport showed lines 1–33 in plain text mode. Go to Line initially
+reported the last line, exposing an offscreen insertion point.
+
+These two observations fall within the 100 and 250 MiB steady-state goals.
+Repeats, different document shapes and editing workloads may produce different
+peaks. These intervals provide no measurement of startup or keystroke latency.

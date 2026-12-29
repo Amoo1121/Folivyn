@@ -2,13 +2,42 @@
 """Create disposable, independently authored files for native acceptance checks."""
 
 from datetime import datetime, timezone
+import argparse
 import hashlib
 import json
 from pathlib import Path
 import uuid
 
 
+def benchmark_files():
+    """Fixed-width local samples for the editor and structured-view budgets."""
+    mib = 1 << 20
+
+    def lines(size, prefix, width):
+        # Include the newline in the fixed line width. One final short line is OK.
+        line = prefix.ljust(width - 1, b" ") + b"\n"
+        count, remainder = divmod(size, width)
+        return line * count + line[:remainder]
+
+    # 104,858 logical lines, normal source width, one short unterminated line.
+    yield "ordinary-10m.py", lines(10 * mib, b"answer = 42  # Folivyn resource test", 100)
+    yield "single-10m.txt", b"x" * (10 * mib)
+    # 40,960 records and 163,840 fields. Includes quoted commas.
+    yield "table-5m.csv", lines(5 * mib, b'00123,"north,west","say ""hello""",record', 128)
+    # 16,384 objects, each occupying 64 bytes including its comma and padding.
+    # One root, the objects and their three children fit under 100,000 nodes.
+    member = b'{"id":12345,"flag":true,"label":"Folivyn"}'
+    record = member.ljust(62) + b",\n"
+    yield "tree-1m.json", b"[" + record * 16_383 + member.ljust(62) + b"]"
+    yield "single-1m.json", b'["' + b"x" * (mib - 4) + b'"]'
+    yield "log-100m.log", lines(100 * mib, b"00:00:00 INFO Folivyn bounded preview fixture", 100)
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--benchmarks", action="store_true",
+                        help="Include large files for resource and fallback checks")
+    args = parser.parse_args()
     root = Path(__file__).resolve().parent.parent
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     run = root / "build" / "validation-runs" / f"{stamp}-{uuid.uuid4().hex[:8]}"
@@ -33,9 +62,16 @@ def main():
         files[f"source-{size}.py"] = (line * (size // len(line) + 1))[:size]
 
     manifest = {}
-    for name, contents in files.items():
+
+    def write_sample(name, contents):
         (run / name).write_bytes(contents)
         manifest[name] = {"bytes": len(contents), "sha256": hashlib.sha256(contents).hexdigest()}
+
+    for name, contents in files.items():
+        write_sample(name, contents)
+    if args.benchmarks:
+        for name, contents in benchmark_files():
+            write_sample(name, contents)
     (run / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     print(run)
 
