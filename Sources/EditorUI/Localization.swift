@@ -180,6 +180,7 @@ public enum L10n {
         case jsonReady = "json.ready"
         case matchCount = "status.match_count"
         case jsonParseError = "json.error.position"
+        case jsonViewLimit = "json.view_limit"
         case jsonErrorExpectedValue = "json.error.expectedValue"
         case jsonErrorExpectedObjectKey = "json.error.expectedObjectKey"
         case jsonErrorExpectedColon = "json.error.expectedColon"

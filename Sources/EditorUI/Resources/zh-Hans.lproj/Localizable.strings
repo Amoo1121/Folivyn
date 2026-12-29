@@ -116,6 +116,7 @@
 "json.ready" = "%ld 个值 · 只读";
 "status.match_count" = "第 %ld 个匹配，共 %ld 个";
 "json.error.position" = "%@，位置：第 %ld 行、UTF-16 第 %ld 列。请在源码中修正。";
+"json.view_limit" = "%@。你仍可编辑源码。";
 "json.error.expectedValue" = "需要 JSON 值";
 "json.error.expectedObjectKey" = "需要带引号的对象键";
 "json.error.expectedColon" = "需要冒号";

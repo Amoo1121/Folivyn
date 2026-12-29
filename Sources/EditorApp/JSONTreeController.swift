@@ -22,6 +22,9 @@ final class JSONTreeController: NSViewController, NSOutlineViewDataSource,
         var ambiguousPointer = "This path contains a duplicate key; its JSON Pointer is ambiguous."
         var rootPointer = "The root JSON Pointer is an empty string."
         var unavailable = "JSON structure is unavailable. You can continue editing the source."
+        var viewLimit: (JSONStructureError.Kind) -> String = { _ in
+            "This document exceeds the tree view limits. You can continue editing the source."
+        }
         var objectSummary: (Int) -> String = { "Object · \($0) members" }
         var arraySummary: (Int) -> String = { "Array · \($0) items" }
         var ready: (Int) -> String = { "\($0) values · read only" }
@@ -142,7 +145,7 @@ final class JSONTreeController: NSViewController, NSOutlineViewDataSource,
 
     /// Call after any source edit, undo/redo or Reload, with a new source revision.
     /// Clearing the old tree immediately prevents navigating through stale ranges.
-    func refresh() {
+    func refresh(immediately: Bool = false) {
         loadViewIfNeeded()
         cancel()
         let requestedGeneration = generation
@@ -159,7 +162,10 @@ final class JSONTreeController: NSViewController, NSOutlineViewDataSource,
         let parser = self.parser
         parseTask = Task { @MainActor [weak self] in
             // Coalesce typing before the bounded parser enters its worker task.
-            do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+            if !immediately {
+                do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
             let worker = Task.detached(priority: .userInitiated) {
                 Result { try parser(text) }
             }
@@ -181,16 +187,27 @@ final class JSONTreeController: NSViewController, NSOutlineViewDataSource,
                 self.status.stringValue = self.strings.ready(parsed.nodeCount)
                 self.beginSearch()
             case .failure(let error):
-                if let jsonError = error as? JSONStructureError, jsonError.kind != .cancelled {
-                    self.parseError = jsonError
-                    let position = Self.sourcePosition(in: text, at: jsonError.utf16Location)
-                    self.status.stringValue = self.strings.parseError(jsonError.kind, position.line, position.column)
-                } else {
-                    self.status.stringValue = self.strings.unavailable
-                }
+                self.showFailure(error, in: text)
             }
             self.parseTask = nil
             self.updateButtons()
+        }
+    }
+
+    private func showFailure(_ error: Error, in text: String) {
+        guard let json = error as? JSONStructureError else {
+            status.stringValue = strings.unavailable
+            return
+        }
+        switch json.kind {
+        case .inputTooLarge, .nestingTooDeep, .tooManyNodes:
+            status.stringValue = strings.viewLimit(json.kind)
+        case .cancelled, .invalidLimits:
+            status.stringValue = strings.unavailable
+        default:
+            parseError = json
+            let position = Self.sourcePosition(in: text, at: json.utf16Location)
+            status.stringValue = strings.parseError(json.kind, position.line, position.column)
         }
     }
 

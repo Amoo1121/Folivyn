@@ -111,7 +111,7 @@ final class DocumentPresentation {
             split.addArrangedSubview(json.view)
             self.split = split
             content = split
-            json.refresh()
+            json.refresh(immediately: true)
         } else {
             content = session.scrollView
         }

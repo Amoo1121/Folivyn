@@ -56,6 +56,7 @@ enum StructuredViewStrings {
         strings.ambiguousPointer = L10n.text(.jsonAmbiguous)
         strings.rootPointer = L10n.text(.jsonRootPointer)
         strings.unavailable = L10n.text(.jsonUnavailable)
+        strings.viewLimit = { L10n.format(.jsonViewLimit, jsonReason($0)) }
         strings.objectSummary = { L10n.format(.jsonObject, $0) }
         strings.arraySummary = { L10n.format(.jsonArray, $0) }
         strings.ready = { L10n.format(.jsonReady, $0) }

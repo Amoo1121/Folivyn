@@ -146,6 +146,35 @@ final class JSONTreeControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testValidJSONBeyondTreeLimitsDoesNotOfferSyntaxErrorNavigation() async throws {
+        _ = NSApplication.shared
+        let cases: [(String, JSONStructure.Limits, JSONStructureError.Kind)] = [
+            (#"["abc"]"#, .init(maximumUTF8Bytes: 3), .inputTooLarge),
+            ("[[]]", .init(maximumDepth: 1), .nestingTooDeep),
+            ("[1,2]", .init(maximumNodes: 2), .tooManyNodes)
+        ]
+        for (source, limits, reason) in cases {
+            XCTAssertNoThrow(try JSONStructure.parse(source))
+            let strings = StructuredViewStrings.json()
+            let controller = JSONTreeController(snapshot: { (source, 1) },
+                selectSource: { _ in XCTFail("A view limit cannot identify a source error") },
+                strings: strings, parser: { try JSONStructure.parse($0, limits: limits) })
+            defer { controller.cancel() }
+            controller.refresh(immediately: true)
+            try await waitUntil { controller.displayedRevision == 1 }
+            XCTAssertNil(controller.structure)
+            XCTAssertNil(controller.parseError)
+            let children = descendants(of: controller.view)
+            let button = try XCTUnwrap(children.compactMap { $0 as? NSButton }.first { $0.title == strings.showError })
+            XCTAssertTrue(button.isHidden)
+            XCTAssertFalse(button.isEnabled)
+            let fields = children.compactMap { $0 as? NSTextField }
+            XCTAssertTrue(fields.contains { $0.stringValue == strings.viewLimit(reason) })
+            controller.showParseError()
+        }
+    }
+
+    @MainActor
     func testInvalidRevisionClearsTreeAndErrorNavigationNeverUsesAnOldRevision() async throws {
         _ = NSApplication.shared
         var text = #"{"ok":true}"#

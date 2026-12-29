@@ -116,6 +116,7 @@
 "json.ready" = "%ld values · read only";
 "status.match_count" = "Match %ld of %ld";
 "json.error.position" = "%@ at line %ld, UTF-16 column %ld. Edit the source to fix it.";
+"json.view_limit" = "%@. You can continue editing the source.";
 "json.error.expectedValue" = "Expected a JSON value";
 "json.error.expectedObjectKey" = "Expected a quoted object key";
 "json.error.expectedColon" = "Expected a colon";
