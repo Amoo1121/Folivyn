@@ -92,6 +92,14 @@ enum AtomicDocumentWriter {
         // Refuse a changed temporary name rather than publishing someone else's
         // entry. Cleanup uses the same descriptor identity and never recurses.
         guard ownsTemporary(file, named: temporary, in: directory) else { throw systemError(ESTALE) }
+        // A directory descriptor stays valid across moves. Without checking
+        // the selected path, a new save could succeed in a different folder.
+        var opened = stat(), selected = stat()
+        guard fstat(directory, &opened) == 0, lstat(parent.path, &selected) == 0,
+              selected.st_mode & S_IFMT == S_IFDIR,
+              opened.st_dev == selected.st_dev, opened.st_ino == selected.st_ino else {
+            throw DocumentFileError.externalConflict(target)
+        }
         try source?.validate(in: directory)
         let flags: UInt32 = source == nil ? UInt32(RENAME_EXCL) : 0
         let result = renameatx_np(directory, temporary, directory, target.lastPathComponent, flags)

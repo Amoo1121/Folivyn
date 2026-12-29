@@ -60,6 +60,29 @@ final class NewDocumentSaveTests: XCTestCase {
         XCTAssertEqual(try entries(), ["new.txt"])
     }
 
+    func testMovedParentCannotPublishAFileInTheWrongFolder() throws {
+        let manager = FileManager.default
+        for useLink in [false, true] {
+            let parent = directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            let moved = directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try manager.createDirectory(at: parent, withIntermediateDirectories: false)
+            let target = parent.appendingPathComponent("new.txt")
+            XCTAssertThrowsError(try DocumentFile.save("draft", to: target, encoding: .utf8,
+                beforeNewFilePublish: {
+                    try manager.moveItem(at: parent, to: moved)
+                    if useLink {
+                        try manager.createSymbolicLink(at: parent, withDestinationURL: moved)
+                    } else {
+                        try manager.createDirectory(at: parent, withIntermediateDirectories: false)
+                    }
+                })) { error in
+                XCTAssertEqual(error as? DocumentFileError, .externalConflict(target))
+            }
+            XCTAssertEqual(try manager.contentsOfDirectory(atPath: moved.path), [])
+            XCTAssertEqual(try manager.contentsOfDirectory(atPath: parent.path), [])
+        }
+    }
+
     func testCheckpointFailureCleansTemporaryAndLeavesDestinationAbsent() throws {
         let target = directory.appendingPathComponent("new.txt")
         XCTAssertThrowsError(try DocumentFile.save("my draft", to: target, encoding: .utf8,

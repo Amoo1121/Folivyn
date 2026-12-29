@@ -87,6 +87,13 @@ not falsely mark the open source as externally changed.
 
 ## Automated checks
 
+New files and exports recheck that the directory at the chosen path still
+matches the open parent descriptor before publishing. Moving the parent
+in the checkpoint and replacing it with a fresh folder or a symlink
+previously returned success and left the file in the moved directory.
+Both cases now return a conflict with neither file nor staged data left
+behind. A rename by another process after this check is still possible.
+
 On 2026-12-30 the reader used by Open, Reload and destination checks was
 hardened against a file being replaced between path inspection and opening.
 It now opens without waiting for a FIFO writer, rejects a newly substituted
@@ -132,11 +139,10 @@ original clean content. The application quit normally.
 
 Capturing an existing replacement target uses the current 10 MiB raw read limit.
 A larger target is rejected safely instead of allocating an unbounded snapshot.
-Existing-file writes remain a checked replacement, not an atomic comparison with
-another process: another writer can still intervene after the final check.
-This change does not establish directory-sync or power-loss durability, metadata
-preservation beyond previously tested POSIX mode, or cloud/network-filesystem
-guarantees. An unsupported exclusive rename fails closed. Tests simulate a failed
+Another writer can still intervene after the last check before replacement.
+The [existing-file metadata checks](#existing-files-on-local-apfs-2026-12-30) apply to the tested
+local volume. Directory sync, power-loss durability and cloud or network
+filesystems need separate checks. An unsupported exclusive rename fails closed. Tests simulate a failed
 checkpoint; they do not fill the user's disk or prove behavior under real power loss.
 
 The implementation was written independently using the local macOS `rename(2)`,
