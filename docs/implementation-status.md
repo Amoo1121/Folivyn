@@ -11,6 +11,14 @@ text editor. It did not establish that Finder Quick Look or full V1 was complete
 
 ## Progress — 2026-12-30
 
+- [Architecture review](architecture-review.md) records why the native
+  editor and single-source model are retained. At `4300a4e`, opening a
+  CSV, JSON and Python file together in the network-denied Release showed
+  the three expected tabs. An edit to Python remained marked only there
+  while switching to JSON and the three-row table. Undo restored clean
+  state after switching back. See [measured query costs](resource-validation.md)
+  and [repeated Finder Space checks](quick-look-validation.md).
+
 - G01: descriptor checks now reject files replaced by FIFOs or directories
   before opening. The 286-test suite passed normally and offline. See the
   [file replacement tests](save-destination-validation.md#automated-checks).

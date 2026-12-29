@@ -1,5 +1,21 @@
 # Finder Quick Look validation
 
+## Native retest on 2026-12-30
+
+The local Release at `4300a4e` registered its nested extension on launch.
+With the editor closed, Finder Space on `sample.py` showed the Folivyn
+read-only header, gray comment, green string and UTF-8 status. Moving left
+showed the JSON sample. Six more alternating arrow keys ended on the
+expected JSON, including the number, Chinese text and emoji. The Python and
+JSON open buttons still targeted PyCharm and WebStorm respectively.
+
+The neighboring CSV used a system HTML preview with an Open with Numbers
+button. The editor's own table worked in the same run. Space on the 10 MiB
+Python sample showed the correct first line and the 200 KiB / 2,000-line
+limit, including after closing and immediately reopening the preview. No
+default handler was changed. The main app ran with network access denied.
+Finder's separate extension host was outside that restriction.
+
 Native Finder checks: 2026-10-27. Environment: Apple Silicon, macOS 26.5.1 (25F80),
 Xcode 26.6 (17F113). These observations cover the local development build;
 they do not establish a notarized release or compatibility with macOS 14.
