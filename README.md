@@ -62,6 +62,7 @@ English is the default language. Simplified Chinese is included. The interface f
 ### Supported files
 
 - Text files up to **10 MiB**, encoded as UTF-8 (with or without BOM) or UTF-16 LE/BE with BOM.
+- For **GBK, GB18030 or UTF-16 LE/BE without a BOM**, choose **File → Import Text with Encoding** and select the known encoding. Check the text in the unsaved UTF-8 copy before saving under a new name. Both the input and UTF-8 copy must fit in 10 MiB. Open, Reload and Quick Look do not guess these encodings.
 - Basic syntax highlighting up to **200 KiB**, **20,000 lines**, and **16,000 colored spans**. Above any limit the source stays editable in plain text within the file and paragraph limits. Markup opens as source. The editor never runs scripts or loads linked resources.
 - A paragraph over **204,800 UTF-16 units** switches its tab to horizontal scrolling until closed. Over **2,097,152 units**, files open in read-only preview and edits that would create such a paragraph are refused. An older recovery draft above that limit can be exported in full.
 - CSV/TSV table views support **5 MiB** of decoded UTF-8 text, **100,000 records**, **256 columns**, and **250,000 fields**. Each cell is text; formulas are not executed and numbers are not inferred. Missing fields must be added in Source.

@@ -31,6 +31,7 @@ final class DocumentOpenQueue {
 
     private struct Batch {
         let urls: [URL]
+        let importEncoding: TextImportEncoding?
         let completion: (Outcome) -> Void
     }
 
@@ -54,9 +55,10 @@ final class DocumentOpenQueue {
 
     deinit { operation?.cancel() }
 
-    func enqueue(_ urls: [URL], completion: @escaping (Outcome) -> Void = { _ in }) {
+    func enqueue(_ urls: [URL], importingAs encoding: TextImportEncoding? = nil,
+                 completion: @escaping (Outcome) -> Void = { _ in }) {
         guard !urls.isEmpty else { completion(.failure); return }
-        batches.append(Batch(urls: urls, completion: completion))
+        batches.append(Batch(urls: urls, importEncoding: encoding, completion: completion))
         focus = Focus(current())
         guard operation == nil else { return }
         operation = Task { @MainActor [weak self] in await self?.drain() }
@@ -92,10 +94,14 @@ final class DocumentOpenQueue {
                         try LocalDocumentURL.resolve(url)
                     }.value
                     guard await readyToPresent() else { return }
-                    if selectExisting(target) { continue }
+                    // Explicit copies never claim or replace a tab for the
+                    // original URL, even when it has a read-only preview.
+                    let encoding = batch.importEncoding
+                    if encoding == nil && selectExisting(target) { continue }
                     let reader = self.reader
                     let worker = Task.detached(priority: .userInitiated) {
                         try Task.checkCancellation()
+                        if let encoding { return try FileOpeningDecision.importCopy(target, as: encoding) }
                         return try reader(target)
                     }
                     let loaded = try await withTaskCancellationHandler { try await worker.value }
@@ -103,7 +109,7 @@ final class DocumentOpenQueue {
                     guard await readyToPresent() else { return }
                     // Another command may have saved a tab to this URL during
                     // the read. Never add a second writable tab for it.
-                    guard !selectExisting(loaded.url) else { continue }
+                    if encoding == nil && selectExisting(loaded.url) { continue }
                     let select = canSelect() && focus?.allowsSelection(current()) == true
                     showNew(loaded, select)
                     focus = select ? Focus(current()) : nil

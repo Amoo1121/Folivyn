@@ -1,5 +1,22 @@
 # Explicit text conversion validation
 
+## Explicit imports, 2026-12-30
+
+In a network-denied arm64 Release build on macOS 26.5.1, the Simplified
+Chinese menu imported a 23-byte GBK CSV as an independent table. Saving to a
+new name produced 29 UTF-8 bytes, preserving Chinese text, CRLF and the
+leading zeroes in `00123`. A 34-byte GB18030 JSON also passed through
+[draft recovery](recovery-validation.md) before its first save. Both saved
+copies matched independent Python decodes byte for byte. The original
+files still matched the fixture manifest.
+
+Import uses the selected system codec and checks for an exact round trip.
+This can reject valid noncanonical bytes, and a round trip cannot prove
+which encoding the author intended. The panel asks readers to inspect the
+result. Files with a BOM use Open instead. Tests also cover unmarked UTF-16
+in both byte orders, binary controls, lossy conversions and input, output
+and layout limits.
+
 ## Leading U+FEFF, 2026-12-30
 
 A 35-byte UTF-8 file with an encoding mark followed by two literal U+FEFF
@@ -56,7 +73,7 @@ Only explicit newline conversion rewrites CR/LF sequences. It retains NEL,
 Unicode line/paragraph separators, embedded BOM characters and other source
 characters. A document containing those separators may still report Mixed.
 Input/output limits use UTF-16 units; saving independently enforces its encoded
-byte limit. Unsupported legacy encodings such as GBK are not exposed or guessed.
+byte limit. At the time of these checks the app did not offer GBK import.
 Changing a selection or opening a sheet while conversion is running discards the
 obsolete result. Encoding is applied only after confirming a save location, and
 conflict routing carries the explicit choice into the next Save As panel.

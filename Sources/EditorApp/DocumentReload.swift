@@ -62,6 +62,9 @@ final class DocumentReload {
             case .success(.preview):
                 session.changed?()
                 complete(.needsPreview)
+            case .success(.imported):
+                session.changed?()
+                complete(.failed(DocumentFileError.unsupportedEncoding))
             case .failure(let error):
                 session.changed?()
                 complete(.failed(error))

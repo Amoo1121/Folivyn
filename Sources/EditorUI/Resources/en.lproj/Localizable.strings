@@ -6,6 +6,12 @@
 "menu.file" = "File";
 "action.new" = "New";
 "action.open" = "Open…";
+"menu.import_text" = "Import Text with Encoding";
+"dialog.import.message" = "Read the file as %@ and open a new, unsaved UTF-8 copy. Check the text before saving. The original stays unchanged.";
+"dialog.import.prompt" = "Import Copy";
+"document.imported" = "Imported — %@";
+"dialog.import.long_line" = "A paragraph is too long to edit. No copy was created.";
+"dialog.draft.new_file" = "Choose a new filename for this copy. Its first save cannot replace an existing file.";
 "action.save" = "Save";
 "action.save_as" = "Save As…";
 "action.export_copy" = "Export a Copy…";

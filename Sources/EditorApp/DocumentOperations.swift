@@ -31,6 +31,12 @@ enum DocumentOperations {
         }
         let canonical = try LocalDocumentURL.resolve(request.url)
         guard canonical == request.url else { throw DocumentFileError.externalConflict(request.url) }
+        // Imported and restored texts are independent drafts. The first Save
+        // requires an absent name even if a system panel confirmed Replace.
+        if session.requiresNewFile,
+           request.expectedSnapshot != nil || canonical.path == session.recoveryOriginPath {
+            throw DocumentOperationError.originalDestination
+        }
         if let other = sessions.first(where: { $0 !== session && $0.documentURL == canonical }) {
             throw DocumentOperationError.openDestination(other.name)
         }

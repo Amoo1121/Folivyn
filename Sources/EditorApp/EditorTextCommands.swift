@@ -5,7 +5,7 @@ import EditorUI
 @MainActor
 extension EditorSession {
     var lineCommentPrefix: String? {
-        switch languageOverride ?? SyntaxLanguage.forFile(file?.url) ?? .plainText {
+        switch languageOverride ?? SyntaxLanguage.forFile(formatURL) ?? .plainText {
         case .python, .shell, .yaml, .toml: return "#"
         case .sql: return "--"
         case .java, .javascript, .typescript, .jsonWithComments, .swift, .c, .cpp, .go, .rust: return "//"

@@ -162,6 +162,39 @@ final class DocumentOpenQueueTests: XCTestCase {
     }
 
     @MainActor
+    func testImportMakesAnIndependentCopyAndDoesNotChangeTheNextOrdinaryOpen() async throws {
+        _ = NSApplication.shared
+        let queue = DocumentOpenQueue()
+        let input = directory.appendingPathComponent("legacy.csv")
+        try Data([0xD6, 0xD0, 0xCE, 0xC4]).write(to: input)
+        let canonical = try LocalDocumentURL.resolve(input)
+        let existing = EditorSession(readOnlyURL: canonical)
+        var imported: EditorSession?
+        defer { queue.cancel(); existing.detach(); imported?.detach() }
+        queue.current = { existing }
+        var visits = [URL]()
+        var outcomes = [DocumentOpenQueue.Outcome]()
+        queue.showExisting = { url, _ in
+            visits.append(url)
+            return url == canonical
+        }
+        queue.showNew = { decision, selected in
+            XCTAssertTrue(selected)
+            imported = decision.makeSession()
+        }
+        queue.showFailure = { XCTFail("Unexpected \($0)") }
+        queue.enqueue([input], importingAs: .gbk) { outcomes.append($0) }
+        queue.enqueue([input]) { outcomes.append($0) }
+        try await waitUntil { outcomes.count == 2 }
+        XCTAssertEqual(outcomes, [.success, .success])
+        XCTAssertEqual(visits, [canonical])
+        XCTAssertEqual(imported?.textView.string, "中文")
+        XCTAssertNil(imported?.documentURL)
+        XCTAssertTrue(existing.isReadOnly)
+        XCTAssertEqual(existing.documentURL, canonical)
+    }
+
+    @MainActor
     func testCancellationCompletesPendingRequestsOnceAndIgnoresNoncooperativeRead() async throws {
         let gate = OpenGate()
         let queue = DocumentOpenQueue(reader: gate.read)

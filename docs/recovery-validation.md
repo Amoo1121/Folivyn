@@ -1,5 +1,22 @@
 # Draft recovery validation
 
+## Imported JSON across languages, 2026-12-30
+
+The Simplified Chinese Release app imported a GB18030 JSON file, then wrote
+a 555-byte draft with mode 0600. A separate English launch restored a copy
+of this snapshot in an isolated store. Both processes ran with networking
+denied. Tree showed three values. Saving the restored draft to a new name
+preserved Chinese text, an emoji and CRLF in 36 UTF-8 bytes, and removed
+the restored snapshot. This check exercised snapshot portability. The
+interruption checks below used a separate process.
+
+Restored and imported tabs keep the filename as a hint for syntax and
+structured views. The first save requires a new name. Tests exercise an
+existing destination, an origin removed since import and an independently
+open tab.
+
+## Earlier interruption checks
+
 2026-11-04, Apple M4 arm64, macOS 26.5.1 / Xcode 26.6. Local arm64 release app.
 The native acceptance process ran with `(deny network*)` and an isolated private
 recovery directory under the ignored `build/validation-runs` directory. The

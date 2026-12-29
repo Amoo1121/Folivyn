@@ -22,7 +22,9 @@ enum DocumentSavePanel {
         panel.nameFieldStringValue = purpose == .save ? name : copyName(name)
         panel.directoryURL = session.file?.url.deletingLastPathComponent()
         switch purpose {
-        case .save: panel.title = L10n.text(.saveTitle)
+        case .save:
+            panel.title = L10n.text(.saveTitle)
+            if session.requiresNewFile { panel.message = L10n.text(.draftNewFile) }
         case .reloadCopy: panel.title = L10n.text(.saveCopyTitle)
         case .export:
             panel.title = L10n.text(.exportCopy)

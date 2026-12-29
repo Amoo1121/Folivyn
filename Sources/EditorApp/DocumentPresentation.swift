@@ -51,7 +51,7 @@ final class DocumentPresentation {
             reloadPreview(url)
             return
         }
-        let ext = session.file?.url.pathExtension.lowercased() ?? ""
+        let ext = session.formatURL?.pathExtension.lowercased() ?? ""
         if fileExtension == ext, !view.subviews.isEmpty { return }
         cancel()
         fileExtension = ext

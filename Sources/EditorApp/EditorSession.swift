@@ -22,7 +22,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private(set) var decorations: EditorDecorations?
     var languageOverride: SyntaxLanguage? {
         didSet {
-            syntax.highlight(textView: textView, fileURL: file?.url, override: languageOverride)
+            syntax.highlight(textView: textView, fileURL: formatURL, override: languageOverride)
             decorations?.refresh()
             changed?()
         }
@@ -47,17 +47,33 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     var rejectedLongLine: (() -> Void)?
     private(set) var recoveryOriginPath: String?
     private(set) var recoveryEncoding: TextFileEncoding?
-    private var recoveredUnsaved = false
+    private enum DraftOrigin { case recovery, imported(TextImportEncoding) }
+    private var draftOrigin: DraftOrigin?
+    var requiresNewFile: Bool { draftOrigin != nil }
+    var importEncoding: TextImportEncoding? {
+        if case .imported(let encoding) = draftOrigin { return encoding }
+        return nil
+    }
+    /// A hint for coloring and structured views only. Never an I/O target.
+    var formatURL: URL? {
+        file?.url ?? recoveryOriginPath.map { URL(fileURLWithPath: $0, isDirectory: false) }
+    }
     private(set) var revision: UInt64 = 0
     private var diskCheckGeneration: UInt64 = 0
     var dirty: Bool {
         guard !isReadOnly else { return false }
-        guard !recoveredUnsaved, let storage = textView.textStorage else { return true }
+        guard !requiresNewFile, let storage = textView.textStorage else { return true }
         return !savedText.matches(storage)
     }
     var name: String {
         if let documentURL { return documentURL.lastPathComponent }
-        if recoveredUnsaved { return L10n.format(.recoveredName, recoveryOriginPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? L10n.text(.untitled)) }
+        if let draftOrigin {
+            let original = formatURL?.lastPathComponent ?? L10n.text(.untitled)
+            switch draftOrigin {
+            case .recovery: return L10n.format(.recoveredName, original)
+            case .imported: return L10n.format(.importedName, original)
+            }
+        }
         return L10n.text(.untitled)
     }
     var saveEncoding: TextFileEncoding { file?.encoding ?? recoveryEncoding ?? .utf8 }
@@ -124,7 +140,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
                 guard let self else { return ("", 0) }
                 return (self.textView.string, self.revision)
             }, language: { [weak self] in
-                self?.languageOverride ?? SyntaxLanguage.forFile(self?.file?.url) ?? .plainText
+                self?.languageOverride ?? SyntaxLanguage.forFile(self?.formatURL) ?? .plainText
             })
         }
         item.identifier = id
@@ -133,7 +149,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         sourceChanged = { [weak self] in self?.presentation?.sourceDidChange() }
         item.label = name
         syntax.onSpanLimit = { [weak self] in self?.changed?() }
-        syntax.highlight(textView: textView, fileURL: file?.url, override: languageOverride)
+        syntax.highlight(textView: textView, fileURL: formatURL, override: languageOverride)
     }
 
     /// Use the native non-contiguous layout manager for very long paragraphs.
@@ -169,7 +185,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     func textDidChange(_ notification: Notification) {
         reloadRequest?.cancel()
         revision &+= 1
-        syntax.highlight(textView: textView, fileURL: file?.url, override: languageOverride)
+        syntax.highlight(textView: textView, fileURL: formatURL, override: languageOverride)
         decorations?.refresh()
         lineRuler.refresh()
         sourceChanged?()
@@ -181,16 +197,30 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// a display hint, never a file URL or an authority to overwrite that path.
     convenience init(recovered snapshot: DraftRecoverySnapshot) {
         self.init(id: snapshot.documentID, longLines: TextLayoutBudget.layout(for: snapshot.text) != .wrapped)
-        recoveryOriginPath = snapshot.originPath
-        recoveryEncoding = snapshot.encodingHint
-        recoveredUnsaved = true
-        textView.string = snapshot.text
+        loadDraft(snapshot.text, origin: .recovery, path: snapshot.originPath, encoding: snapshot.encodingHint,
+                  selection: snapshot.selection)
+    }
+
+    convenience init(imported input: ImportedText, horizontal: Bool) {
+        self.init(longLines: horizontal)
+        loadDraft(input.text, origin: .imported(input.encoding), path: input.origin.path, encoding: .utf8,
+                  selection: .init())
+    }
+
+    private func loadDraft(_ text: String, origin: DraftOrigin, path: String?, encoding: TextFileEncoding?,
+                           selection: DraftRecoverySelection) {
+        recoveryOriginPath = path
+        recoveryEncoding = encoding
+        draftOrigin = origin
+        textView.string = text
         revision &+= 1
-        let count = snapshot.text.utf16.count
-        let location = min(max(0, snapshot.selection.location), count)
-        textView.setSelectedRange(NSRange(location: location, length: min(max(0, snapshot.selection.length), count - location)))
+        let count = text.utf16.count
+        let location = min(max(0, selection.location), count)
+        textView.setSelectedRange(NSRange(location: location, length: min(max(0, selection.length), count - location)))
         undoStack.removeAllActions()
-        languageOverride = snapshot.originPath.flatMap { SyntaxLanguage.forFile(URL(fileURLWithPath: $0)) }
+        if case .recovery = origin { languageOverride = SyntaxLanguage.forFile(formatURL) }
+        else { syntax.highlight(textView: textView, fileURL: formatURL) }
+        presentation?.configure()
         lineRuler.refresh()
         decorations?.refresh()
         item.label = name
@@ -268,7 +298,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         diskCheckGeneration &+= 1
         file = loaded
         baseline = loaded.text
-        recoveredUnsaved = false
+        draftOrigin = nil
         recoveryOriginPath = nil
         recoveryEncoding = nil
         diskChanged = false

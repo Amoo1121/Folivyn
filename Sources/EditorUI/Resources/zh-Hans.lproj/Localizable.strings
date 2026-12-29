@@ -6,6 +6,12 @@
 "menu.file" = "文件";
 "action.new" = "新建";
 "action.open" = "打开…";
+"menu.import_text" = "按编码导入文本";
+"dialog.import.message" = "按 %@ 读取文件，创建独立的未保存 UTF-8 副本。请在保存前核对正文，原文件保持不变。";
+"dialog.import.prompt" = "导入副本";
+"document.imported" = "导入 — %@";
+"dialog.import.long_line" = "文件中的段落过长，无法编辑。未创建副本。";
+"dialog.draft.new_file" = "请使用新文件名保存此副本。第一次保存时不能替换现有文件。";
 "action.save" = "保存";
 "action.save_as" = "另存为…";
 "action.export_copy" = "导出副本…";

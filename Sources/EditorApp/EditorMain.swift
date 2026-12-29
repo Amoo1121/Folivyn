@@ -136,6 +136,13 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
                 self.opening.enqueue([url])
             })
         addMenu(L10n.text(.openRecent), menu: recentFiles.menu, to: file)
+        let imports = NSMenu(title: L10n.text(.importMenu))
+        for encoding in TextImportEncoding.allCases {
+            let item = imports.addItem(withTitle: encoding.rawValue + "…", action: #selector(importText(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = encoding.rawValue
+        }
+        addMenu(imports.title, menu: imports, to: file)
         addAction(L10n.text(.recoverDrafts), #selector(recoverDrafts), "", to: file)
         file.addItem(.separator())
         addAction(L10n.text(.save), #selector(saveDocument), "s", to: file)
@@ -391,7 +398,9 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
             status.toolTip = status.stringValue
             return
         }
-        var parts = [session.saveEncoding.displayName, SyntaxHighlighter.languageName(for: session.file?.url, override: session.languageOverride)]
+        let encoding = session.importEncoding.map { $0.rawValue + " → " + session.saveEncoding.displayName }
+            ?? session.saveEncoding.displayName
+        var parts = [encoding, SyntaxHighlighter.languageName(for: session.formatURL, override: session.languageOverride)]
         if recoveryGeneralIssue || recoveryIssues.contains(session.id) { parts.append(L10n.text(.recoveryUnavailable)) }
         if let index = session.lineRuler.currentIndex {
             switch index.newlineStyle {
@@ -494,6 +503,17 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         if panel.runModal() == .OK { opening.enqueue(panel.urls) }
     }
 
+    @objc private func importText(_ sender: NSMenuItem) {
+        guard window.attachedSheet == nil, NSApp.modalWindow == nil,
+              let name = sender.representedObject as? String, let encoding = TextImportEncoding(rawValue: name) else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message = L10n.format(.importMessage, name)
+        panel.prompt = L10n.text(.importPrompt)
+        if panel.runModal() == .OK, let url = panel.url { opening.enqueue([url], importingAs: encoding) }
+    }
+
     private func configureOpening() {
         opening.current = { [weak self] in self?.current }
         opening.canPresent = { [weak self] in
@@ -527,8 +547,10 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
                empty.languageOverride == nil, empty.documentURL == nil, empty.textView.string.isEmpty {
                 documents.remove(empty)
             }
-            addSession(loaded.makeSession(), select: select)
-            recentFiles.noteSuccessfulOpen(loaded.url)
+            let session = loaded.makeSession()
+            addSession(session, select: select)
+            if session.importEncoding == nil { recentFiles.noteSuccessfulOpen(loaded.url) }
+            else { session.recoveryChanged?() }
         }
     }
 
@@ -589,6 +611,9 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
                 alert.addButton(withTitle: L10n.text(.saveAs))
                 guard alert.runModal() == .alertSecondButtonReturn else { return false }
                 showPanel = true
+            } catch DocumentOperationError.originalDestination {
+                showMessage(L10n.text(.copyLocationTitle), L10n.text(.draftNewFile))
+                return false
             } catch DocumentOperationError.openDestination(let name) {
                 showMessage(L10n.text(.alreadyOpenTitle), L10n.format(.alreadyOpenMessage, name))
                 return false

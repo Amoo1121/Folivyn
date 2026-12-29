@@ -1,5 +1,6 @@
 import Foundation
 import EditorCore
+import EditorUI
 
 /// Classification follows strict decoding. Encoding-valid control data still
 /// gets a read-only fallback; it is never repaired into an editable document.
@@ -8,11 +9,13 @@ enum FileOpeningDecision: Sendable {
 
     case editable(LoadedTextFile, horizontal: Bool)
     case preview(URL, reason: PreviewReason)
+    case imported(ImportedText, horizontal: Bool)
 
     var url: URL {
         switch self {
         case .editable(let loaded, _): return loaded.url
         case .preview(let url, _): return url
+        case .imported(let input, _): return input.origin
         }
     }
 
@@ -21,7 +24,20 @@ enum FileOpeningDecision: Sendable {
         switch self {
         case .editable(let file, let horizontal): return EditorSession(file: file, longLines: horizontal)
         case .preview(let url, let reason): return EditorSession(readOnlyURL: url, previewReason: reason)
+        case .imported(let input, let horizontal): return EditorSession(imported: input, horizontal: horizontal)
         }
+    }
+
+    static func importCopy(_ url: URL, as encoding: TextImportEncoding) throws -> FileOpeningDecision {
+        let input = try DocumentFile.importText(url, as: encoding)
+        let layout = TextLayoutBudget.layout(for: input.text)
+        guard layout != .preview else { throw ImportError.longLine }
+        return .imported(input, horizontal: layout == .horizontal)
+    }
+
+    enum ImportError: LocalizedError {
+        case longLine
+        var errorDescription: String? { L10n.text(.importLongLine) }
     }
 
     /// A reload must not silently adopt a different document if the path
