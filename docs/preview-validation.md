@@ -1,5 +1,22 @@
 # Read-only preview and file observation validation
 
+## Optimized reload snapshots, December 30
+
+The full Release suite found a stale reload which the Debug run missed.
+Changing the first character of a local draft from precomposed to
+decomposed text directly in text storage kept the session revision
+unchanged. The optimized bridge from the text view's string to NSString
+retained the mutable backing store. Both sides of the final comparison
+then reflected the new text and Reload wrongly replaced it with disk data.
+
+SavedText now explicitly creates an immutable string. Tests cover both
+TextKit paths, equal-length and different-length replacements, equivalent
+Unicode spellings, an 8,191-unit prefix and a 1 MiB ASCII prefix. Separate
+checks capture a saved file, recovery content and an export, edit the
+storage and compare against the exact pre-edit text and bytes. Those three
+paths retained the expected data in the original experiment as well.
+The focused 53 tests passed in Debug and Release after the fix.
+
 ## Background reload, December 30
 
 Editable tabs read a new version off the main actor. The request captures

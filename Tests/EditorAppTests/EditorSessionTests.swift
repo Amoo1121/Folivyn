@@ -198,6 +198,30 @@ final class EditorSessionTests: XCTestCase {
     }
 
     @MainActor
+    func testCapturedTextDoesNotFollowTheMutableTextKitString() async throws {
+        _ = NSApplication.shared
+        for useTextKit2 in [false, true] {
+            let view = NSTextView(usingTextLayoutManager: useTextKit2)
+            let storage = try XCTUnwrap(view.textStorage)
+            for size in [0, 8_191, 1_048_576] {
+                let prefix = String(repeating: "x", count: size)
+                let source = prefix + "\u{212B}🦊"
+                view.string = source
+                let before = SavedText(view.string)
+                XCTAssertTrue(before.matches(storage))
+                storage.replaceCharacters(in: NSRange(location: size, length: 1), with: "\u{C5}")
+                XCTAssertFalse(before.matches(storage), "Canonically equivalent replacement at \(size)")
+                XCTAssertTrue(before.string.utf16.elementsEqual(source.utf16))
+                storage.replaceCharacters(in: NSRange(location: size, length: 1), with: "e\u{301}")
+                XCTAssertFalse(before.matches(storage))
+                XCTAssertTrue(before.string.utf16.elementsEqual(source.utf16))
+                storage.mutableString.setString(source)
+                XCTAssertTrue(before.matches(storage))
+            }
+        }
+    }
+
+    @MainActor
     func testDirtySeesSameLengthUnicodeChangesAndImmediateStorageMutations() async throws {
         _ = NSApplication.shared
         let session = EditorSession()

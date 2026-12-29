@@ -7,7 +7,13 @@ import AppKit
 struct SavedText {
     private let baseline: NSString
 
-    init(_ text: String) { baseline = text as NSString }
+    init(_ text: String) {
+        // With optimization the direct bridge from NSTextView.string back to
+        // NSString can give us the live mutable backing store. Take an immutable
+        // snapshot before the user can edit during a confirmation or reload.
+        let bridged = text as NSString
+        baseline = bridged.copy() as? NSString ?? NSString(string: text)
+    }
 
     var string: String { baseline as String }
 

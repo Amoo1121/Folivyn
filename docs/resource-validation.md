@@ -116,6 +116,23 @@ at P95 and at most 24.878 ms over 30 runs, compared with 25.507, 26.216 and
 26.440 ms in the preceding run. Removing a duplicate window notification
 reduced the simulated synchronous dirty reads from 480 to 300 in that test.
 
+### Immutable reload snapshots
+
+The [optimized-build regression](preview-validation.md) requires a genuine
+copy of the text view's backing string. Constructing a new NSString took
+7.702 ms at P50 on the 10 MiB fixture. Requesting its immutable copy allowed
+Foundation to share storage until an edit. The final 30-trial run measured
+0.001 ms at P50, 0.003 ms at P95 and 0.132 ms maximum to capture the reload
+request. A separate loop kept the snapshot alive while replacing a single
+unit at EOF and took 0.006 ms at P50 and 0.008 ms at P95. Those operations
+exclude the full comparison, disk read, layout and undo.
+
+The separate original workload measured 3.326 ms at P50 and 3.651 ms at
+P95 for the clean query. Editing and drawing took 23.124 ms at P50 and
+25.976 ms at P95. An earlier mixed run that changed the backing store
+before the drawing loop reached 45.189 ms at P95. The two tests now use
+separate sessions. These values describe one machine and synthetic inputs.
+
 ## Opening and drawing different file shapes
 
 The same command also runs `testOpenAndDraw`. It opens a file in an

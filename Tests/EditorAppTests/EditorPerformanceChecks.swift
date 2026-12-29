@@ -150,6 +150,30 @@ final class EditorPerformanceChecks: XCTestCase {
         }
     }
 
+    func testReloadSnapshots() async throws {
+        _ = NSApplication.shared
+        let file = try DocumentFile.read(fixture("ordinary-10m.py"))
+        let session = EditorSession(file: file)
+        defer { session.detach() }
+        XCTAssertEqual(file.diskSnapshot.byteCount, 10 * 1_024 * 1_024)
+        sample("reload-confirmation-snapshot") { _ in
+            let confirmation = DocumentReload(session)
+            XCTAssertNotNil(confirmation)
+            confirmation?.cancel()
+        }
+        let storage = try XCTUnwrap(session.textView.textStorage)
+        let lastUnit = storage.length - 1
+        let lastCharacter = storage.mutableString.substring(from: lastUnit)
+        sample("snapshot-and-first-storage-write") { index in
+            let snapshot = SavedText(session.textView.string)
+            storage.replaceCharacters(in: NSRange(location: lastUnit, length: 1),
+                                      with: index.isMultiple(of: 2) ? "x" : "y")
+            withExtendedLifetime(snapshot) {}
+        }
+        storage.replaceCharacters(in: NSRange(location: lastUnit, length: 1), with: lastCharacter)
+        XCTAssertFalse(session.dirty)
+    }
+
     func testLargeSource() async throws {
         _ = NSApplication.shared
         let url = try fixture("ordinary-10m.py")

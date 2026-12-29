@@ -181,6 +181,30 @@ final class DocumentOperationsTests: XCTestCase {
     }
 
     @MainActor
+    func testSaveRecoveryAndExportSnapshotsSurviveSubsequentStorageEdits() async throws {
+        let session = try editedSession()
+        defer { session.detach() }
+        let folder = try XCTUnwrap(self.folder)
+        let text = "é\u{212B}🦊" + String(repeating: "a", count: 80_000)
+        session.textView.string = text
+        let storage = try XCTUnwrap(session.textView.textStorage)
+        let draft = try XCTUnwrap(session.recoveryContent)
+        let export = try DocumentOperations.prepareExport(.init(url: folder.appendingPathComponent("export"),
+            encoding: .utf8, expectedSnapshot: nil), for: session, among: [session])
+        let request = SaveRequest(url: folder.appendingPathComponent("saved"), encoding: .utf8, expectedSnapshot: nil)
+        let file = try DocumentOperations.save(request, for: session, among: [session])
+        XCTAssertFalse(session.dirty)
+        storage.replaceCharacters(in: NSRange(location: 1, length: 1), with: "\u{C5}")
+        XCTAssertTrue(session.dirty)
+        XCTAssertTrue(session.baseline.utf16.elementsEqual(text.utf16))
+        XCTAssertTrue(file.text.utf16.elementsEqual(text.utf16))
+        XCTAssertTrue(draft.text.utf16.elementsEqual(text.utf16))
+        try await Task.detached { try export.write() }.value
+        XCTAssertEqual(try Data(contentsOf: file.url), Data(text.utf8))
+        XCTAssertEqual(try Data(contentsOf: export.url), Data(text.utf8))
+    }
+
+    @MainActor
     func testExportRejectsReplacementConsentPreviewAndDeletedSourceNames() async throws {
         let session = try editedSession()
         let original = try XCTUnwrap(session.file)
