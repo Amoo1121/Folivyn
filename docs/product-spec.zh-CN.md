@@ -1,10 +1,10 @@
 # Folivyn 产品规格
 
-英文/简体中文实现与 22 项测试结果见[本地化验证记录](localization-validation.md)。
+## 当前状态
 
-状态：小型 P0 已实现并通过编译及 22 项自动测试，真实窗口交互待验收。下文的 V1 是后续完整交付范围，不代表原型已有能力。更新日期：2026-10-26。已测结果见[原型验证记录](prototype-validation.zh-CN.md)。
+2026 年 12 月 30 日复核。日常代码和文本编辑、多标签、手动重新加载、CSV 表格、JSON 树、草稿恢复和 Finder 预览均已落地。查看[当前实现与验证范围](implementation-status.md)可逐项追溯证据。使用方式和文件限制见[中文说明](../README.zh-CN.md)。
 
-技术路线见 [技术方案](technical-plan.zh-CN.md)，性能目标、样本与验收方式以 [验证与实施路线](validation-roadmap.zh-CN.md) 为准。
+下文保留 2026 年 10 月的产品目标和分阶段范围。V1 描述交付目标，仍有部分项目待验证。参见[技术方案](technical-plan.zh-CN.md)、[验证计划](validation-roadmap.zh-CN.md)和[早期记录](prototype-validation.zh-CN.md)。
 
 ## 1. 产品目标
 

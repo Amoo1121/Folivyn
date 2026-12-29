@@ -1,15 +1,24 @@
 # Implementation and acceptance map
 
-Baseline reviewed: `6b474f1` on 2026-10-27. This is a source and evidence audit,
-not a new execution of the tests. Later implementation must add its own evidence
-and must not treat this baseline as the status of a newer build.
+## Current assessment, 2026-12-30
 
-The user's next goal is to verify all promised features, explicitly including
-Finder's Space preview, fix defects, and continue implementing the design in
-small GitHub commits. The earlier native acceptance covered the existing P0
-text editor. It did not establish that Finder Quick Look or full V1 was complete.
+The current implementation covers the core editor, tabs, manual reload,
+local syntax colors, CSV and JSON views, recovery and Finder preview.
+[Architecture review](architecture-review.md) explains which pieces were
+kept and where the code changed. The historical tables below describe
+the October starting point. Use this section for current status.
 
-## Progress — 2026-12-30
+| Area | Current evidence | Remaining limits |
+| --- | --- | --- |
+| E01–E06, F02–F06 | [Native editor](native-validation.md), [navigating files](navigation-validation.md), [input methods](input-boundaries-validation.md). Confirmed independent undo, duplicate names, tab shortcuts, find, line commands, reload choices and focus. | More input methods and physical drag-and-drop combinations need testing. |
+| E07–E09, F07–F09, F16 | [Local scanners](syntax-validation.md), [text conversion](text-conversion-validation.md), [bounded preview](preview-validation.md). Manual GBK, GB18030 and unmarked UTF-16 import creates a new UTF-8 draft. | Highlighting is lexical. Very large files remain read-only. No automatic legacy encoding guesses. |
+| F01 | [Finder Space](quick-look-validation.md) selected Folivyn for tested Python and JSON samples. Verified closing, reopening, switching and prefix limits. | Provider choice depends on macOS and installed software. CSV used a system preview on the test Mac. |
+| F10, F11, G01 | [File changes](preview-validation.md), [drafts](recovery-validation.md) and [safe saves](save-destination-validation.md). Tested background reload, exact bytes, permissions, metadata, directory changes and redirected targets. | A writer may still race the last filesystem check. Power loss and other filesystem types remain unverified. |
+| F12–F15 | [Structured views](structured-views-validation.md). CSV cell changes use the same source undo. JSON search and navigation preserve token spelling, duplicate keys and order. | The tree is read-only. Complex input falls back to source within the text limits. |
+| G02–G04 | [Measurements](resource-validation.md) include 60-second process samples, 30-trial synthetic edits and structured opening. | Hardware input, compositor, Finder launch and cold-storage times are separate measurements. |
+| E10–E12, G05–G08 | [Local checks](native-validation.md), [translation coverage](localization-validation.md) and [provenance](source-provenance-review.md). | Only macOS 26.5.1 on Apple Silicon was exercised. VoiceOver, macOS 14, Developer ID and notarization are pending. |
+
+## Earlier checkpoints on 2026-12-30
 
 - [Architecture review](architecture-review.md) records why the native
   editor and single-source model are retained. At `4300a4e`, opening a
@@ -84,7 +93,14 @@ individual missing entries is recorded here without declaring full V1 complete:
 - Other missing behavior and G01–G06 gates remain open. Historical counts and
   sizes below identify older artifacts and are not measurements of new builds.
 
-## Scope and authority
+## October baseline at `6b474f1`
+
+The rest of this document preserves the original source and evidence audit
+from October 27. A missing feature in these historical tables may have
+subsequently shipped in the local build. The December assessment above
+links to the newer evidence for each row.
+
+### Scope and authority
 
 - [Product specification](product-spec.zh-CN.md) defines P0, the complete V1
   behavior, and later exclusions. Sections 1, 2, 4, and 5 make Finder Quick Look,
@@ -115,7 +131,7 @@ source has no implementation of the required behavior; **unverified** means
 implementation alone is insufficient to claim acceptance. None means full V1
 is accepted.
 
-## Existing editor requirements
+### Existing editor requirements
 
 | ID | Requirement and scope | Baseline state and evidence | Evidence still required |
 | --- | --- | --- | --- |
@@ -132,7 +148,7 @@ is accepted.
 | E11 | English default and Simplified Chinese; all stages | **Observed for existing UI.** Resource tests check matching keys/placeholders; packaged-resource fallback and a visible Chinese session were recorded. | New menus, errors, previews, empty states, and accessibility labels in both languages; verify narrow-window layouts. |
 | E12 | Native compact package and bundled MIT license; all stages | **Observed for P0.** The recorded arm64 app totals 270,785 bytes, allocation 292 KiB, below the 15 MiB P0 budget. Strict ad hoc signature passed; license matches root. | Measure the final app including extensions/resources, report logical size and allocation, verify each nested signature, and repeat dependency/provenance checks. |
 
-## Missing or incomplete product behavior
+### Missing or incomplete product behavior
 
 | ID | Requirement and source | Baseline state and concrete gap | Acceptance needed before claiming support |
 | --- | --- | --- | --- |
@@ -153,7 +169,7 @@ is accepted.
 | F15 | One text source, document revision, stale-result protection across views; product §4 and technical §3 | **Partial for text only.** Per-session text/undo is present; disk and highlighter generations are separate. There is no general document revision or shared structured edit protocol. | Before F12–F14, establish revision-checked range edits that use the native text-edit protocol once, update dirty/undo coherently, respect marked text, and invalidate all derived views on text change/reload. Prove late parses cannot replace current state. |
 | F16 | Large/complex-file bounded preview and graceful fallback; product §3 and roadmap §§3–4 | **Partial.** P0 rejects files above 10 MiB and disables coloring above its budgets. No 100 MiB prefix preview/read-only path exists. | Clearly labeled partial read-only preview, no accidental full-file save from a prefix, cancellation, and bounded input/line/parse work. Validate very long lines, huge row/column counts, deeply nested JSON and huge arrays. Full indexed search/scroll of giant logs is separate later work. |
 
-## Reliability, performance and distribution gates
+### Reliability, performance and distribution gates
 
 | ID | Gate | Current evidence and remaining requirement |
 | --- | --- | --- |
@@ -166,7 +182,7 @@ is accepted.
 | G07 | Provenance, dependencies and license | The current design uses system frameworks and no third-party package/assets. Follow `AGENTS.md` and `CONTRIBUTING.md`: independent implementation; document any external component's source, fixed version, rights/notices and size before integration. MIT must be packaged. Automated tests or generated code do not establish worldwide originality. |
 | G08 | Small GitHub increments with auditable evidence | Each functional increment should be a focused commit with relevant tests/build/UI observations and updated current support documentation. Verify the pushed commit and clean/intentional worktree state. A documentation-only claim cannot substitute for implementing or exercising the feature. |
 
-## Suggested implementation sequence
+### Suggested implementation sequence
 
 1. **Finder Space end to end (F01).** The user explicitly called out this gap.
    Separate only the read-only bounded text/highlighting pieces needed by a

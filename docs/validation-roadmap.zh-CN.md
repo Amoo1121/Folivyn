@@ -1,10 +1,14 @@
 # Folivyn 验证与实施计划
 
-英文/简体中文的历史测试结果见[本地化验证记录](localization-validation.md)，当前 28 项测试、本轮修复与真实窗口验收证据见[原生验收记录](native-validation.md)。
+## 2026 年 12 月 30 日验证进度
 
-测试日期：2026-10-26 至 2026-10-27。当前代码 `3f93066` 的本轮本机功能验收已完成，28 项自动测试在常规和禁网环境均通过；arm64 Release 构建 10 个文件共 270,785 bytes（264.44 KiB）、磁盘占用 292 KiB，严格 ad hoc 签名检查通过，随包 MIT 许可证与仓库一致。打开/编辑/保存/Reload、关闭与退出取消、真实拼音、禁网中文界面、编码及大文件边界的观察见[原生验收记录](native-validation.md)。
+[当前实现与验证范围](implementation-status.md)按功能链接自动测试和真实窗口验收。[本地检查记录](native-validation.md)包含 Debug、Release、英文禁网、简体中文禁网四轮结果及应用包体积。可运行 `./scripts/verify-local.sh` 复核这部分检查。
 
-本文的启动、输入延迟和内存目标仍为**待验证的设计目标**，已有 footprint 样本不构成性能达标结论。候选窗位置、应用激活自动外部变化提示的独立 UI 证据、精确启动/输入 P95、最低系统及正式签名公证仍有验证边界；本轮完成不代表完整 V1 完成。初始结果保留在[历史原型记录](prototype-validation.zh-CN.md)。
+[Finder 实测](quick-look-validation.md)与独立的离线控制器测试分别记录。Finder 按空格能看到 Python 和 JSON 源码，本机 CSV 由 Numbers 提供预览。[资源测量](resource-validation.md)覆盖空闲采样、文件打开、离屏绘制和实际写回。仍需独立验证冷启动、真实按键到显示延迟、VoiceOver、最低系统版本及分发签名和公证。
+
+## 2026 年 10 月的验收基线与原始目标
+
+以下保留当时的硬件、方法与门槛。早期结果见[历史记录](prototype-validation.zh-CN.md)和[本地化验证](localization-validation.md)。
 
 本机基准信息已实际读取：Apple M4、16 GiB 内存、macOS 26.5.1、arm64；Xcode 26.6，Apple Swift 6.3.3。全局 developer directory 指向 Command Line Tools，需要时可以命令级指定 `/Applications/Xcode.app/Contents/Developer`，本轮未修改系统配置。
 
