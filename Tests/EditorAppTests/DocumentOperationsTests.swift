@@ -85,6 +85,43 @@ final class DocumentOperationsTests: XCTestCase {
     }
 
     @MainActor
+    func testUTF8SaveFromEditedTextKeepsLiteralBytesAndTheExactLimit() async throws {
+        _ = NSApplication.shared
+        let limit = DocumentFile.maximumReadBytes
+        // The emoji at EOF spans two UTF-16 units and four output bytes.
+        // A short buffer must never publish the leading portion as a file.
+        let unit = "x中é\u{0}e\u{301}\u{FFFF}\u{10FFFF}\r\n"
+        let body = String(repeating: unit, count: 2_048)
+        let line = String(repeating: "a", count: 99) + "\n"
+        for (encoding, prefix, mark) in [(TextFileEncoding.utf8, "", Data()),
+            (.utf8BOM, "\u{FEFF}", Data([0xEF, 0xBB, 0xBF]))] {
+            let fixed = prefix + body
+            let remaining = limit - mark.count - fixed.utf8.count - 4
+            let source = fixed + String(repeating: line, count: remaining / 100)
+                + String(repeating: "x", count: remaining % 100)
+            let original = try DocumentFile.save(source, to: folder.appendingPathComponent(encoding.rawValue),
+                                                 encoding: encoding)
+            let session = EditorSession(file: original)
+            defer { session.detach() }
+            let request = SaveRequest(url: original.url, encoding: encoding, expectedSnapshot: original.diskSnapshot)
+            let storage = try XCTUnwrap(session.textView.textStorage)
+            storage.replaceCharacters(in: NSRange(location: storage.length, length: 0), with: "y🦊")
+            XCTAssertThrowsError(try DocumentOperations.save(request, for: session, among: [session])) { error in
+                XCTAssertEqual(error as? DocumentFileError, .tooLarge(actualBytes: Int64(limit + 1), limitBytes: limit))
+            }
+            XCTAssertTrue(session.dirty)
+            XCTAssertEqual(try DocumentFile.snapshotIfPresent(original.url), original.diskSnapshot)
+            storage.replaceCharacters(in: NSRange(location: storage.length - 3, length: 1), with: "")
+            let saved = try DocumentOperations.save(request, for: session, among: [session])
+            XCTAssertFalse(session.dirty)
+            XCTAssertEqual(saved.diskSnapshot.byteCount, limit)
+            let expected = source + "🦊"
+            XCTAssertEqual(try Data(contentsOf: original.url), mark + Data(expected.utf8))
+            XCTAssertTrue(try DocumentFile.read(original.url).text.utf16.elementsEqual(expected.utf16))
+        }
+    }
+
+    @MainActor
     func testConfirmedSaveAsToSelfCannotAdoptExternallyChangedBytes() async throws {
         let session = try editedSession()
         defer { session.detach() }

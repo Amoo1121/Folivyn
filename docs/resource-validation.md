@@ -270,3 +270,23 @@ The unchanged-file benchmark passes a native Swift String. The editor
 supplies text backed by AppKit. On the 10 MiB ASCII text, measuring
 the UTF-8 length and then creating Data separately from that backing
 store consumed about 36 ms in a standalone diagnostic.
+
+For AppKit-backed UTF-8 text the writer now asks Core Foundation to
+transcode directly into a bounded buffer, with replacement disabled. A
+partial result cannot be written. Only the failure path needs an extra
+length calculation. Swift-native contiguous UTF-8 and UTF-16 files retain
+their original conversion path. Two more 30-trial runs measured the
+following end-to-end save operations in the same test.
+
+| Input | Run 1 P50 | Run 1 P95 | Run 1 max | Run 2 P50 | Run 2 P95 | Run 2 max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 MiB UTF-8 | 5.487 | 7.146 | 7.663 | 4.147 | 4.743 | 4.808 |
+| 10 MiB UTF-8 | 35.425 | 41.519 | 64.974 | 33.654 | 35.095 | 35.903 |
+| 10 MiB UTF-16 LE | 14.357 | 19.326 | 32.368 | 15.310 | 17.087 | 17.163 |
+
+The UTF-16 control also varied between runs. Ordinary Save remains
+synchronous. Slower drives, cloud-backed paths, other file systems and
+cold storage need independent measurements. A regression test checks
+literal bytes from edited AppKit storage, including a supplementary
+scalar ending exactly at the 10 MiB boundary with and without a BOM.
+One extra byte causes the entire save to fail and preserves the original.

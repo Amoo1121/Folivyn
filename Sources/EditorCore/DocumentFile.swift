@@ -217,10 +217,6 @@ public enum DocumentFile {
             throw DocumentFileError.externalConflict(url)
         }
         try encoding.validatePrefix(of: text)
-        let byteCount = encoding.byteCount(for: text)
-        guard byteCount <= maximumReadBytes else {
-            throw DocumentFileError.tooLarge(actualBytes: Int64(byteCount), limitBytes: maximumReadBytes)
-        }
         let data = try encode(text, encoding: encoding)
 
         let existingAttributes = try attributesIfPresent(target)
@@ -402,7 +398,18 @@ public enum DocumentFile {
         return text
     }
 
+    private static func checkSize(_ text: String, encoding: TextFileEncoding) throws {
+        let byteCount = encoding.byteCount(for: text)
+        guard byteCount <= maximumReadBytes else {
+            throw DocumentFileError.tooLarge(actualBytes: Int64(byteCount), limitBytes: maximumReadBytes)
+        }
+    }
+
     private static func encode(_ text: String, encoding: TextFileEncoding) throws -> Data {
+        if (encoding == .utf8 || encoding == .utf8BOM), !text.isContiguousUTF8 {
+            return try encodeBridgedUTF8(text, encoding: encoding)
+        }
+        try checkSize(text, encoding: encoding)
         switch encoding {
         case .utf8:
             return Data(text.utf8)
@@ -416,5 +423,33 @@ public enum DocumentFile {
             }
             return encoding.byteOrderMark + payload
         }
+    }
+
+    /// TextKit supplies UTF-16-backed strings. Counting UTF-8 bytes first
+    /// would transcode the source again. Write once into a bounded buffer
+    /// with no loss byte and no implicit signature. Never return a prefix.
+    private static func encodeBridgedUTF8(_ text: String, encoding: TextFileEncoding) throws -> Data {
+        let source = text as CFString
+        let length = CFStringGetLength(source)
+        let mark = encoding.byteOrderMark
+        guard length > 0 else { return mark }
+        // A UTF-16 unit needs at most three bytes. Cap the input before
+        // multiplying, even when a draft already exceeds the save limit.
+        let budget = maximumReadBytes - mark.count
+        let capacity = min(budget, min(length, budget) * 3)
+        var result = Data(count: mark.count + capacity)
+        if !mark.isEmpty { result.replaceSubrange(0..<mark.count, with: mark) }
+        var used = 0
+        let consumed = result.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
+            CFStringGetBytes(source, CFRangeMake(0, length), CFStringBuiltInEncodings.UTF8.rawValue,
+                             0, false, bytes.bindMemory(to: UInt8.self).baseAddress! + mark.count, capacity, &used)
+        }
+        guard consumed == length else {
+            // Count precisely only on failure, for the size error and Export action.
+            try checkSize(text, encoding: encoding)
+            throw DocumentFileError.invalidTextEncoding
+        }
+        result.count = mark.count + used
+        return result
     }
 }
