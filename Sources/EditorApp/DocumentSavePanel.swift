@@ -8,6 +8,8 @@ import EditorUI
 enum DocumentSavePanel {
     enum Purpose { case save, reloadCopy, export }
 
+    static var untitledName: String { L10n.text(.untitled) + ".txt" }
+
     static func copyName(_ original: String) -> String {
         let name = original as NSString
         let base = L10n.format(.exportName, name.deletingPathExtension)
@@ -18,7 +20,7 @@ enum DocumentSavePanel {
         let panel = NSSavePanel()
         let destinationDelegate = SaveDestinationPanelDelegate()
         if purpose != .export { panel.delegate = destinationDelegate }
-        let name = session.file?.url.lastPathComponent ?? (session.recoveryOriginPath != nil ? session.name : "Untitled.txt")
+        let name = session.file?.url.lastPathComponent ?? (session.recoveryOriginPath != nil ? session.name : untitledName)
         panel.nameFieldStringValue = purpose == .save ? name : copyName(name)
         panel.directoryURL = session.file?.url.deletingLastPathComponent()
         switch purpose {

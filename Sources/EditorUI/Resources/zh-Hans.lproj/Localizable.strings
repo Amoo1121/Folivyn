@@ -89,7 +89,11 @@
 "csv.missing" = "字段缺失，请先在源码中添加。";
 "csv.stale" = "源码已变化。请复制本次输入，关闭此窗口后重新打开单元格。";
 "csv.column" = "第 %ld 列";
-"csv.summary" = "%ld 行 · %ld 列。双击单元格可编辑。";
+"csv.rows" = "%ld 行";
+"csv.rows.one" = "1 行";
+"csv.columns" = "%ld 列";
+"csv.columns.one" = "1 列";
+"csv.summary" = "%@ · %@。双击单元格可编辑。";
 "csv.edit_title" = "编辑第 %ld 条记录、第 %ld 列";
 "csv.delimiter" = "分隔符";
 "csv.comma" = "逗号";
@@ -120,8 +124,11 @@
 "json.ambiguous" = "此路径包含重复键，JSON Pointer 无法唯一定位。";
 "json.root_pointer" = "根节点的 JSON Pointer 是空字符串。";
 "json.unavailable" = "JSON 结构不可用，仍可编辑源码。";
+"json.object.one" = "对象 · 1 个成员";
 "json.object" = "对象 · %ld 个成员";
+"json.array.one" = "数组 · 1 个元素";
 "json.array" = "数组 · %ld 个元素";
+"json.ready.one" = "1 个值 · 只读";
 "json.ready" = "%ld 个值 · 只读";
 "status.match_count" = "第 %ld 个匹配，共 %ld 个";
 "json.error.position" = "%@，位置：第 %ld 行、UTF-16 第 %ld 列。请在源码中修正。";
@@ -147,7 +154,7 @@
 "recent.empty" = "暂无最近文件";
 "recent.clear" = "清除菜单";
 "action.go_to_line" = "跳转到行…";
-"dialog.line_range" = "请输入 1 到 %d 之间的行号。";
+"dialog.line_range" = "请输入 1 到 %ld 之间的行号。";
 "dialog.line_number" = "行号";
 "action.go" = "跳转";
 "menu.language" = "语言";
@@ -171,8 +178,10 @@
 "preview.budget" = "预览上限：200 KiB 文本或 2,000 行。";
 "preview.open_system" = "使用默认应用打开…";
 "preview.unknown_size" = "无法获取文件大小";
+"preview.file_bytes.one" = "已观察的文件大小：1 字节";
 "preview.file_bytes" = "已观察的文件大小：%lld 字节";
-"preview.displayed_bytes" = "已显示文本：%d 字节（不含 BOM）";
+"preview.displayed_bytes.one" = "已显示文本：1 字节（不含 BOM）";
+"preview.displayed_bytes" = "已显示文本：%ld 字节（不含 BOM）";
 
 "preview.reload_requires_preview" = "此文件现在需要只读预览。当前正文已保留，请关闭此标签页后重新打开文件进行预览。";
 
@@ -191,7 +200,9 @@
 "recovery.updated_column" = "恢复快照时间";
 "recovery.no_readable" = "没有可读取的恢复草稿。";
 "recovery.discard_explanation" = "丢弃只删除列表中的恢复副本，不会更改原文件。";
+"recovery.summary.one" = "发现 1 份草稿。恢复后会打开独立的未保存副本，原文件保持不变。";
 "recovery.summary" = "发现 %ld 份草稿。恢复将打开独立的未保存标签，不会覆盖原文件。";
+"recovery.unreadable_count.one" = "另有 1 个无法读取的恢复项，已保留供检查。";
 "recovery.unreadable_count" = "另有 %ld 个无法读取的恢复项，已保留供检查。";
 "recovery.too_many" = "一次最多显示 %ld 份草稿。恢复副本保持不变。";
 

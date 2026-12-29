@@ -19,7 +19,11 @@ enum StructuredViewStrings {
         strings.missing = L10n.text(.csvMissing)
         strings.stale = L10n.text(.csvStale)
         strings.columnTitle = { L10n.format(.csvColumn, $0) }
-        strings.summary = { L10n.format(.csvSummary, $0, $1) }
+        strings.summary = { rows, columns in
+            L10n.format(.csvSummary,
+                rows == 1 ? L10n.text(.csvRowOne) : L10n.format(.csvRows, rows),
+                columns == 1 ? L10n.text(.csvColumnOne) : L10n.format(.csvColumns, columns))
+        }
         strings.editTitle = { L10n.format(.csvEditTitle, $0, $1) }
         strings.error = { error in
             guard let error = error as? CSVDocumentError else { return error.localizedDescription }
@@ -57,9 +61,9 @@ enum StructuredViewStrings {
         strings.rootPointer = L10n.text(.jsonRootPointer)
         strings.unavailable = L10n.text(.jsonUnavailable)
         strings.viewLimit = { L10n.format(.jsonViewLimit, jsonReason($0)) }
-        strings.objectSummary = { L10n.format(.jsonObject, $0) }
-        strings.arraySummary = { L10n.format(.jsonArray, $0) }
-        strings.ready = { L10n.format(.jsonReady, $0) }
+        strings.objectSummary = { $0 == 1 ? L10n.text(.jsonObjectOne) : L10n.format(.jsonObject, $0) }
+        strings.arraySummary = { $0 == 1 ? L10n.text(.jsonArrayOne) : L10n.format(.jsonArray, $0) }
+        strings.ready = { $0 == 1 ? L10n.text(.jsonReadyOne) : L10n.format(.jsonReady, $0) }
         strings.matchCount = { L10n.format(.matchCount, $0, $1) }
         strings.parseError = { L10n.format(.jsonParseError, jsonReason($0), $1, $2) }
         return strings

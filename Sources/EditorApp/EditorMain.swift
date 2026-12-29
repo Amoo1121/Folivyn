@@ -756,7 +756,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         panel.message = L10n.text(.longLineDraft)
         panel.prompt = L10n.text(.exportPrompt)
         panel.nameFieldStringValue = DocumentSavePanel.copyName(
-            draft.originPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Untitled.txt")
+            draft.originPath.map { URL(fileURLWithPath: $0, isDirectory: false).lastPathComponent } ?? DocumentSavePanel.untitledName)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         guard let export = try? DocumentOperations.prepareExport(draft, to: url, among: sessions) else {
             showMessage(L10n.text(.copyLocationTitle), L10n.text(.exportNewName))

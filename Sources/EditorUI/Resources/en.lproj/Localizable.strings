@@ -89,7 +89,11 @@
 "csv.missing" = "Missing field — add it in Source first.";
 "csv.stale" = "The source changed. Copy your edit, close this sheet, and reopen the cell.";
 "csv.column" = "Column %ld";
-"csv.summary" = "%ld rows · %ld columns. Double-click a cell to edit.";
+"csv.rows" = "%ld rows";
+"csv.rows.one" = "1 row";
+"csv.columns" = "%ld columns";
+"csv.columns.one" = "1 column";
+"csv.summary" = "%@ · %@. Double-click a cell to edit.";
 "csv.edit_title" = "Edit record %ld, column %ld";
 "csv.delimiter" = "Delimiter";
 "csv.comma" = "Comma";
@@ -120,8 +124,11 @@
 "json.ambiguous" = "This path contains a duplicate key; its JSON Pointer is ambiguous.";
 "json.root_pointer" = "The root JSON Pointer is an empty string.";
 "json.unavailable" = "JSON structure is unavailable. You can continue editing the source.";
+"json.object.one" = "Object · 1 member";
 "json.object" = "Object · %ld members";
+"json.array.one" = "Array · 1 item";
 "json.array" = "Array · %ld items";
+"json.ready.one" = "1 value · read only";
 "json.ready" = "%ld values · read only";
 "status.match_count" = "Match %ld of %ld";
 "json.error.position" = "%@ at line %ld, UTF-16 column %ld. Edit the source to fix it.";
@@ -147,7 +154,7 @@
 "recent.empty" = "No Recent Files";
 "recent.clear" = "Clear Menu";
 "action.go_to_line" = "Go to Line…";
-"dialog.line_range" = "Enter a line number from 1 to %d.";
+"dialog.line_range" = "Enter a line number from 1 to %ld.";
 "dialog.line_number" = "Line number";
 "action.go" = "Go";
 "menu.language" = "Language";
@@ -171,8 +178,10 @@
 "preview.budget" = "Preview limit: 200 KiB of text or 2,000 lines.";
 "preview.open_system" = "Open with Default App…";
 "preview.unknown_size" = "File size unavailable";
+"preview.file_bytes.one" = "File size observed: 1 byte";
 "preview.file_bytes" = "File size observed: %lld bytes";
-"preview.displayed_bytes" = "Displayed text: %d bytes (excluding BOM)";
+"preview.displayed_bytes.one" = "Displayed text: 1 byte (excluding BOM)";
+"preview.displayed_bytes" = "Displayed text: %ld bytes (excluding BOM)";
 
 "preview.reload_requires_preview" = "This file now requires a read-only preview. Your current text has been kept. Close this tab and reopen the file to preview it.";
 
@@ -191,7 +200,9 @@
 "recovery.updated_column" = "Saved recovery snapshot";
 "recovery.no_readable" = "No readable recovery drafts.";
 "recovery.discard_explanation" = "Discard removes the listed recovery copies. It does not change their original files.";
-"recovery.summary" = "%ld drafts are available. Restore opens independent unsaved tabs; it never overwrites their original files.";
+"recovery.summary.one" = "A draft is available. Restore opens an unsaved copy and leaves the original file unchanged.";
+"recovery.summary" = "%ld drafts are available. Restore opens each in an unsaved tab and leaves the original files unchanged.";
+"recovery.unreadable_count.one" = "One recovery item could not be read. It was kept for inspection.";
 "recovery.unreadable_count" = "%ld unreadable recovery items were kept for inspection.";
 "recovery.too_many" = "Only %ld drafts can be displayed at once. Recovery copies are kept unchanged.";
 

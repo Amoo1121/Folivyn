@@ -26,6 +26,28 @@ final class LocalizationTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testOneDraftRowColumnValueAndByteUseTheirLocalizedSingularForms() async {
+        let english = L10n.text(.untitled) == "Untitled"
+        let recovery = RecoveryStrings.make()
+        XCTAssertTrue(recovery.summary(1).hasPrefix(english ? "A draft is available." : "发现 1 份草稿。"))
+        XCTAssertTrue(recovery.summary(2).hasPrefix(english ? "2 drafts" : "发现 2 份草稿。"))
+        XCTAssertTrue(recovery.unreadableCount(1).contains(english ? "One recovery item" : "1 个无法读取"))
+        let csv = StructuredViewStrings.csv()
+        XCTAssertTrue(csv.summary(1, 1).hasPrefix(english ? "1 row · 1 column." : "1 行 · 1 列。"))
+        XCTAssertTrue(csv.summary(2, 1).hasPrefix(english ? "2 rows · 1 column." : "2 行 · 1 列。"))
+        XCTAssertTrue(csv.summary(1, 2).hasPrefix(english ? "1 row · 2 columns." : "1 行 · 2 列。"))
+        let json = StructuredViewStrings.json()
+        XCTAssertEqual(json.ready(1), english ? "1 value · read only" : "1 个值 · 只读")
+        XCTAssertTrue(json.arraySummary(1).hasSuffix(english ? "1 item" : "1 个元素"))
+        XCTAssertTrue(json.objectSummary(1).hasSuffix(english ? "1 member" : "1 个成员"))
+        XCTAssertTrue(json.arraySummary(0).hasSuffix(english ? "0 items" : "0 个元素"))
+        let preview = PreviewStrings.make()
+        XCTAssertTrue(preview.sourceByteCount(1).hasSuffix(english ? "1 byte" : "1 字节"))
+        XCTAssertTrue(preview.previewByteCount(1).contains(english ? "1 byte (" : "1 字节（"))
+        XCTAssertEqual(DocumentSavePanel.untitledName, english ? "Untitled.txt" : "未命名.txt")
+    }
+
     func testLocalizedFormatsPreserveUserFileNamesAndFileSizeLimit() {
         let fileName = "笔记 100% 📝.txt"
         XCTAssertEqual(L10n.format(.reloadTitle, fileName, language: "en"),
@@ -60,7 +82,7 @@ final class LocalizationTests: XCTestCase {
     }
 
     private func placeholders(in value: String) throws -> [String] {
-        let pattern = try NSRegularExpression(pattern: #"%(?:[0-9]+\$)?(?:ld|@)"#)
+        let pattern = try NSRegularExpression(pattern: #"%(?:[0-9]+\$)?(?:lld|ld|d|@)"#)
         let source = value as NSString
         return pattern.matches(in: value, range: NSRange(location: 0, length: source.length))
             .map { source.substring(with: $0.range) }.sorted()
