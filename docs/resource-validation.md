@@ -59,3 +59,32 @@ clean buffer. The file hash did not change.
 These two observations fall within the 100 and 250 MiB steady-state goals.
 Repeats, different document shapes and editing workloads may produce different
 peaks. These intervals provide no measurement of startup or keystroke latency.
+
+## Repeatable AppKit checks
+
+Run this optional test after generating the benchmark fixtures. Set the path
+to the directory containing `ordinary-10m.py`. The flag only enables test code.
+
+```sh
+FOLIVYN_BENCHMARK_FIXTURES=/path/to/fixtures swift test -c release \
+  --scratch-path build/Benchmarks --disable-automatic-resolution \
+  -Xswiftc -DFOLIVYN_BENCHMARKS --filter EditorPerformanceChecks
+```
+
+The test uses a 960 × 640 offscreen tab, an ordinary 10 MiB source, a warm
+filesystem cache and 30 successive samples per row. The clean query checks
+whether an unchanged document needs saving. A same-length replacement near
+EOF includes one such query. The insertion and bitmap draw loops model the
+multiple queries made during a window update and recovery scheduling. They
+exclude hardware input, compositor latency, async tasks and real window
+presentation. Never use them as input-to-display or startup measurements.
+
+Initial run on the same M4 with application code at `aafa772`, in milliseconds.
+
+| Operation | P50 | P95 | Max |
+| --- | ---: | ---: | ---: |
+| Clean document query | 83.602 | 90.187 | 115.355 |
+| Visible gutter labels | 0.016 | 0.018 | 0.058 |
+| Replace last unit and query | 84.112 | 97.037 | 119.353 |
+| Insert near start | 0.214 | 0.368 | 0.519 |
+| Replace at start and draw offscreen | 23.591 | 25.666 | 25.912 |
