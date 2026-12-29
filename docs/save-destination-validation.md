@@ -1,5 +1,27 @@
 # Save destination consent and race validation
 
+## Mounted APFS checks, 2026-12-30
+
+Run `./scripts/verify-volumes.sh` on macOS to build an opt-in Release
+test and create a private 128 MiB case-sensitive sparse image. Its three
+checks passed on macOS 26.5.1, Apple M4. The script detaches the image on
+exit. The ordinary test suite never mounts an image.
+
+- Two real files differing only by case opened as distinct destinations.
+  A symlink to the upper-case name deduplicated with its target. Editing
+  the other file left the original UTF-16 BE BOM, emoji and CRLF intact.
+- Remounting the same image read-only allowed a read and refused both
+  replacement and creation.
+- After remounting writable, reserving 123 MiB on that image left too little
+  room to stage an 8 MiB write. Save, Save As to an absent path and streaming
+  export failed. No output or staging file remained. Releasing the reserved
+  space let the same request succeed and Undo restored the previous text.
+
+Both failure cases checked the original disk snapshot, current editor
+contents, unsaved state and undo history. The new-file writes exercise
+the writer directly. This covers capacity exhaustion on APFS only.
+It does not simulate power loss or verify cloud providers.
+
 ## First save and path spelling, 2026-12-30
 
 On case-insensitive APFS, a new file saved through an alternate spelling
