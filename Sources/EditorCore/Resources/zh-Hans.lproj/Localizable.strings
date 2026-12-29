@@ -1,4 +1,7 @@
 "file.error.localOnly" = "只能打开本地文件。";
+"file.error.importHasSignature" = "文件带有 Unicode 字节顺序标记。请使用“打开”按原编码读取。";
+"file.error.importMismatch" = "此文件按 %@ 解码后无法还原为完全相同的字节。请检查所选编码后重试。";
+"file.error.importTooLarge" = "转换为 UTF-8 后会超过 %ld MiB 的编辑上限，未创建文件。";
 "file.error.notFound" = "文件已不存在：%@";
 "file.error.notRegularFile" = "请选择普通文本文件。";
 "file.error.tooLarge" = "支持最大 %ld MiB 的文本文件。";

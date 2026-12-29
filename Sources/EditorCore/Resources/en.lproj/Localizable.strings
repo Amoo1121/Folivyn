@@ -1,4 +1,7 @@
 "file.error.localOnly" = "Only local files can be opened.";
+"file.error.importHasSignature" = "This file has a Unicode byte order mark. Use Open to read it with its original encoding.";
+"file.error.importMismatch" = "The file cannot be decoded and encoded again as %@ without changing its bytes. Check the encoding and try again.";
+"file.error.importTooLarge" = "The UTF-8 copy would exceed the %ld MiB editing limit. No file was created.";
 "file.error.notFound" = "The file no longer exists: %@";
 "file.error.notRegularFile" = "Please choose a regular text file.";
 "file.error.tooLarge" = "Text files up to %ld MiB are supported.";

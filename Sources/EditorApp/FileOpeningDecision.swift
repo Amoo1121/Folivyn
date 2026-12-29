@@ -40,9 +40,7 @@ enum FileOpeningDecision: Sendable {
     static func open(_ url: URL) throws -> FileOpeningDecision {
         do {
             let loaded = try DocumentFile.read(url)
-            if loaded.text.unicodeScalars.contains(where: { scalar in
-                switch scalar.value { case 0...8, 11, 14...31: return true; default: return false }
-            }) { return .preview(loaded.url, reason: .controlCharacters) }
+            if TextPreview.hasBinaryControls(loaded.text) { return .preview(loaded.url, reason: .controlCharacters) }
             let layout = TextLayoutBudget.layout(for: loaded.text)
             guard layout != .preview else { return .preview(loaded.url, reason: .longLine) }
             return .editable(loaded, horizontal: layout == .horizontal)

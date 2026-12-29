@@ -183,12 +183,20 @@ public enum TextPreview {
         return (String(decoding: units, as: UTF16.self), cursor < bytes.count)
     }
 
+    public static func hasBinaryControls(_ text: String) -> Bool {
+        text.utf8.contains { isBinaryControl(UInt16($0)) }
+    }
+
     private static func requireTextControl(_ scalar: UInt16) throws {
+        if isBinaryControl(scalar) { throw TextPreviewError.binaryContent }
+    }
+
+    private static func isBinaryControl(_ scalar: UInt16) -> Bool {
         // An encoding-valid stream may still be binary. Reject NUL and C0 control
         // characters except whitespace used in ordinary source and log files.
         switch scalar {
-        case 0...8, 11, 14...31: throw TextPreviewError.binaryContent
-        default: break
+        case 0...8, 11, 14...31: return true
+        default: return false
         }
     }
 

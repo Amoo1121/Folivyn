@@ -48,7 +48,8 @@ final class DocumentFileLocalizationTests: XCTestCase {
             .fileNotFound(url), .notRegularFile(url),
             .tooLarge(actualBytes: Int64(DocumentFile.maximumReadBytes + 1), limitBytes: DocumentFile.maximumReadBytes),
             .unsupportedEncoding, .invalidTextEncoding, .ambiguousUTF8Prefix, .externalConflict(url), .multipleHardLinks(url),
-            .readFailed(url, reason: "Access denied"), .saveFailed(url, reason: "Disk full")
+            .readFailed(url, reason: "Access denied"), .saveFailed(url, reason: "Disk full"),
+            .importHasSignature, .importMismatch("GB18030"), .importTooLarge
         ]
         let english = try localizedBundle("en")
         let chinese = try localizedBundle("zh-Hans")

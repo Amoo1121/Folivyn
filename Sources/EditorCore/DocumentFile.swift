@@ -76,6 +76,9 @@ public enum DocumentFileError: Error, LocalizedError, Equatable {
     case unsupportedEncoding
     case invalidTextEncoding
     case ambiguousUTF8Prefix
+    case importHasSignature
+    case importMismatch(String)
+    case importTooLarge
     case externalConflict(URL)
     case multipleHardLinks(URL)
     case readFailed(URL, reason: String)
@@ -102,6 +105,13 @@ public enum DocumentFileError: Error, LocalizedError, Equatable {
             return CoreLocalization.string("file.error.invalidTextEncoding", bundle: bundle)
         case .ambiguousUTF8Prefix:
             return CoreLocalization.string("file.error.ambiguousUTF8Prefix", bundle: bundle)
+        case .importHasSignature:
+            return CoreLocalization.string("file.error.importHasSignature", bundle: bundle)
+        case .importMismatch(let name):
+            return CoreLocalization.string("file.error.importMismatch", bundle: bundle, arguments: [name])
+        case .importTooLarge:
+            return CoreLocalization.string("file.error.importTooLarge", bundle: bundle,
+                                           arguments: [DocumentFile.maximumReadBytes / 1_024 / 1_024])
         case .externalConflict(let url):
             return CoreLocalization.string("file.error.externalConflict", bundle: bundle, arguments: [url.lastPathComponent])
         case .multipleHardLinks:
@@ -120,6 +130,16 @@ public enum DocumentFile {
 
     public static func read(_ url: URL) throws -> LoadedTextFile {
         try read(url, beforeOpen: nil)
+    }
+
+    public static func importText(_ url: URL, as encoding: TextImportEncoding) throws -> ImportedText {
+        let target = try LocalDocumentURL.resolve(url)
+        let bytes = try withDocument(at: target) { handle, size in
+            try readDocument(handle, size: size)
+        }
+        try Task.checkCancellation()
+        let text = try encoding.decode(bytes)
+        return ImportedText(origin: target, text: text, encoding: encoding)
     }
 
     /// Internal checkpoints exercise replacement before open and growth after
