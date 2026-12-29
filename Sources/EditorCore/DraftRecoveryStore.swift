@@ -467,10 +467,16 @@ private enum RecoveryFiles {
                 if errno != 0 { throw io("read directory entry") }
                 break
             }
-            let name = withUnsafePointer(to: &entry.pointee.d_name) {
-                $0.withMemoryRebound(to: CChar.self, capacity: Int(entry.pointee.d_namlen) + 1) { String(validatingUTF8: $0) }
+            let length = Int(entry.pointee.d_namlen)
+            // A leading UTF-8 signature is a literal part of a filename.
+            // Reject malformed input instead of opening a repaired spelling.
+            let name = try withUnsafeBytes(of: &entry.pointee.d_name) { buffer in
+                guard length <= buffer.count else { throw DraftRecoveryError.unsafePath }
+                let bytes = buffer.prefix(length)
+                let decoded = String(decoding: bytes, as: UTF8.self)
+                guard decoded.utf8.elementsEqual(bytes) else { throw DraftRecoveryError.unsafePath }
+                return decoded
             }
-            guard let name else { throw DraftRecoveryError.unsafePath }
             if name == "." || name == ".." { continue }
             guard values.count < limit else { throw DraftRecoveryError.directoryEntryLimit }
             values.append(name)

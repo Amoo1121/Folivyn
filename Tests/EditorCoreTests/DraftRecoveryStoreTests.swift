@@ -357,6 +357,19 @@ final class DraftRecoveryStoreTests: XCTestCase {
         await store.close()
     }
 
+    func testInventoryTreatsLeadingByteOrderMarkAsPartOfTheFilename() async throws {
+        let limits = DraftRecoveryLimits(maximumSnapshotBytes: 2_048, maximumTotalBytes: 2_800)
+        let store = try DraftRecoveryStore(directory: root, limits: limits)
+        // Dropping U+FEFF would make this extra file look like the reserved lock.
+        let extra = root.appendingPathComponent("\u{FEFF}.store.lock")
+        try Data(repeating: 7, count: 2_780).write(to: extra)
+        XCTAssertEqual(chmod(extra.path, 0o600), 0)
+        await assertError(.totalLimit) { try await store.save(.init(documentID: UUID(), generation: 1, text: "quota")) }
+        XCTAssertEqual(try Data(contentsOf: extra).count, 2_780)
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent(".store.lock")).count, 0)
+        await store.close()
+    }
+
     func testDirectoryEntryQuotaIncludesNestedFilesAndReservesStagingSpace() async throws {
         let limits = DraftRecoveryLimits(maximumDraftCount: 2, maximumDirectoryEntries: 5)
         let store = try DraftRecoveryStore(directory: root, limits: limits)
