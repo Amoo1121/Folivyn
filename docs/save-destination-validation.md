@@ -1,5 +1,33 @@
 # Save destination consent and race validation
 
+## Existing files on local APFS, 2026-12-30
+
+Regression tests reproduced two problems with the previous Foundation
+atomic write. It lost a synthetic Finder tag, a custom xattr, a BSD flag,
+an ACL and the creation time. It could also replace a read-only file in
+a writable directory. The tests use newly created files owned by the
+test process. No existing user documents or directory permissions change.
+
+The save path now holds the checked source descriptor through publication.
+It writes a separate file in the same directory, copies metadata with
+`fcopyfile`, refreshes the modification time, checks ownership, mode, flags
+and ACL, and syncs the staged file. Immediately before renaming, it checks
+the directory entry and original path against the observed identity and
+change times. Unchanged bytes skip replacement. The test set verifies
+creation time, a synthetic Finder tag, a custom binary attribute, an ACL,
+an executable mode, ownership, the no-dump flag and updated mtime.
+
+The 64 focused tests passed, including late in-place writes, replacement,
+deletion, parent rename, mode or link changes, and an injected ENOSPC
+error after sync. Existing destinations with multiple links, missing write
+permission, another owner, set-ID bits, compressed data or restricted flags
+are refused. Use a new name to save a copy.
+
+These checks do not provide a filesystem compare-and-swap. Another writer
+could race the final check. A simulated full-disk error is not a power-loss
+test. Directory durability, other volumes, cloud eviction, all possible
+resource forks and system-managed attributes remain unverified.
+
 ## Exporting edits beyond the normal save limit
 
 2026-12-30, Apple M4, macOS 26.5.1, Release build with networking denied.

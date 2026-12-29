@@ -137,9 +137,8 @@ public enum DocumentFile {
     /// Pass the snapshot returned by the most recent successful read/save.
     /// A nil snapshot is for new destinations: existing destinations need explicit overwrite.
     /// New destinations without overwrite consent are published only if still absent.
-    /// Foundation's atomic replacement preserves the existing file on ordinary write failures.
-    /// It preserves POSIX permissions on the tested local APFS filesystem. It is not a
-    /// cross-process compare-and-swap: a separate writer can race the final check and rename.
+    /// Existing files are replaced using same-directory staging and descriptor
+    /// checks. A separate writer can still race the final check and rename.
     public static func save(
         _ text: String,
         to url: URL,
@@ -159,7 +158,8 @@ public enum DocumentFile {
         encoding: TextFileEncoding,
         expectedSnapshot: DiskSnapshot? = nil,
         overwriteExternalChanges: Bool = false,
-        beforeNewFilePublish: (() throws -> Void)?
+        beforeNewFilePublish: (() throws -> Void)?,
+        beforeReplacement: (() throws -> Void)? = nil
     ) throws -> LoadedTextFile {
         let target = try canonicalURL(url)
         if let expectedSnapshot, expectedSnapshot.destination != target {
@@ -179,36 +179,34 @@ public enum DocumentFile {
             }
         }
 
-        if !overwriteExternalChanges {
-            if let expectedSnapshot {
-                guard existingAttributes != nil else {
-                    throw DocumentFileError.externalConflict(target)
-                }
-                let currentData: Data
-                do {
-                    currentData = try readBytes(target)
-                } catch DocumentFileError.tooLarge {
-                    throw DocumentFileError.externalConflict(target)
-                } catch DocumentFileError.fileNotFound {
-                    throw DocumentFileError.externalConflict(target)
-                }
-                guard DiskSnapshot(currentData, at: target) == expectedSnapshot else {
-                    throw DocumentFileError.externalConflict(target)
-                }
-                if currentData == data {
-                    return LoadedTextFile(url: target, text: text, encoding: encoding, diskSnapshot: expectedSnapshot)
-                }
-            } else if existingAttributes != nil {
-                throw DocumentFileError.externalConflict(target)
-            }
-        }
-
         do {
-            if expectedSnapshot == nil && !overwriteExternalChanges {
-                try NewDocumentWriter.write(data, to: target, beforePublish: beforeNewFilePublish)
+            if existingAttributes == nil {
+                guard expectedSnapshot == nil || overwriteExternalChanges else {
+                    throw DocumentFileError.externalConflict(target)
+                }
+                try AtomicDocumentWriter.write(data, to: target, beforePublish: beforeNewFilePublish)
             } else {
-                try data.write(to: target, options: .atomic)
+                guard expectedSnapshot != nil || overwriteExternalChanges else {
+                    throw DocumentFileError.externalConflict(target)
+                }
+                try RegularFileReader.withFile(at: target) { handle, size in
+                    let original = try ReplacementSource(handle: handle, url: target)
+                    if let expectedSnapshot, !overwriteExternalChanges {
+                        let currentData = try readDocument(handle, size: size)
+                        guard DiskSnapshot(currentData, at: target) == expectedSnapshot else {
+                            throw DocumentFileError.externalConflict(target)
+                        }
+                        if currentData == data {
+                            try original.validate()
+                            return
+                        }
+                    }
+                    try AtomicDocumentWriter.replace(data, at: target, original: original,
+                                                     beforePublish: beforeReplacement)
+                }
             }
+        } catch DocumentFileError.tooLarge, DocumentFileError.fileNotFound {
+            throw DocumentFileError.externalConflict(target)
         } catch let error as DocumentFileError {
             throw error
         } catch {
@@ -229,7 +227,7 @@ public enum DocumentFile {
         let target = parent.appendingPathComponent(url.lastPathComponent, isDirectory: false)
         guard try attributesIfPresent(target) == nil else { throw DocumentFileError.externalConflict(target) }
         do {
-            try NewDocumentWriter.export(text, encoding: encoding, to: target)
+            try AtomicDocumentWriter.export(text, encoding: encoding, to: target)
         } catch is CancellationError {
             throw CancellationError()
         } catch let error as DocumentFileError {
@@ -277,21 +275,7 @@ public enum DocumentFile {
         do {
             try beforeOpen?()
             return try RegularFileReader.withFile(at: url) { handle, size in
-                guard size <= Int64(maximumReadBytes) else {
-                    throw DocumentFileError.tooLarge(actualBytes: size, limitBytes: maximumReadBytes)
-                }
-                try afterValidation?()
-                var data = Data()
-                data.reserveCapacity(Int(size))
-                // Bound the actual read too: metadata can become stale while another process writes.
-                while let chunk = try handle.read(upToCount: min(1_024 * 1_024, maximumReadBytes + 1 - data.count)),
-                      !chunk.isEmpty {
-                    data.append(chunk)
-                    guard data.count <= maximumReadBytes else {
-                        throw DocumentFileError.tooLarge(actualBytes: Int64(data.count), limitBytes: maximumReadBytes)
-                    }
-                }
-                return data
+                try readDocument(handle, size: size, afterValidation: afterValidation)
             }
         } catch let error as DocumentFileError {
             throw error
@@ -303,6 +287,25 @@ public enum DocumentFile {
             }
             throw DocumentFileError.readFailed(url, reason: error.localizedDescription)
         }
+    }
+
+    private static func readDocument(_ handle: FileHandle, size: Int64,
+                                     afterValidation: (() throws -> Void)? = nil) throws -> Data {
+        guard size <= Int64(maximumReadBytes) else {
+            throw DocumentFileError.tooLarge(actualBytes: size, limitBytes: maximumReadBytes)
+        }
+        try afterValidation?()
+        var data = Data()
+        data.reserveCapacity(Int(size))
+        // Bound the actual read too: metadata can become stale while another process writes.
+        while let chunk = try handle.read(upToCount: min(1_024 * 1_024, maximumReadBytes + 1 - data.count)),
+              !chunk.isEmpty {
+            data.append(chunk)
+            guard data.count <= maximumReadBytes else {
+                throw DocumentFileError.tooLarge(actualBytes: Int64(data.count), limitBytes: maximumReadBytes)
+            }
+        }
+        return data
     }
 
     private static func decode(_ data: Data) throws -> (text: String, encoding: TextFileEncoding) {

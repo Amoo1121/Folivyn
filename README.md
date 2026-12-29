@@ -93,6 +93,10 @@ encoding conversion exceeds the 10 MiB save limit, the same action is
 available from the warning. Oversized copies reopen in read-only preview.
 An incomplete preview can never be exported as the full document.
 
+For a read-only or protected file, save to a new location. On local APFS,
+replacement preserves the tested Finder tags, access permissions and
+creation time. See [file safety checks and limitations](docs/save-destination-validation.md).
+
 ### Draft recovery
 
 Unsaved text is snapshotted locally after about 750 ms without an edit, with a

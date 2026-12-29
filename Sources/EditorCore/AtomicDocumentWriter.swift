@@ -1,10 +1,10 @@
 import Darwin
 import Foundation
 
-/// Publishes a new local document without replacing an intervening directory entry.
-/// Existing-document replacement remains in DocumentFile. This helper does not
-/// establish metadata preservation or power-loss durability for either save path.
-enum NewDocumentWriter {
+/// Publish through an owned temporary in the destination directory. New
+/// names require exclusive publication. Replacement additionally verifies
+/// the original descriptor, permissions and metadata before the final rename.
+enum AtomicDocumentWriter {
     static func write(_ data: Data, to target: URL, beforePublish: (() throws -> Void)? = nil) throws {
         try publish(to: target, beforePublish: beforePublish) { file in
             try writeBytes(data, to: file)
@@ -43,7 +43,16 @@ enum NewDocumentWriter {
         }
     }
 
-    private static func publish(to target: URL, beforePublish: (() throws -> Void)? = nil,
+    static func replace(_ data: Data, at target: URL, original source: ReplacementSource,
+                        beforePublish: (() throws -> Void)? = nil) throws {
+        try publish(to: target, replacing: source, beforePublish: beforePublish) { file in
+            try writeBytes(data, to: file)
+            try source.copyMetadata(to: file)
+        }
+    }
+
+    private static func publish(to target: URL, replacing source: ReplacementSource? = nil,
+                                beforePublish: (() throws -> Void)? = nil,
                                 contents: (Int32) throws -> Void) throws {
         guard target.isFileURL, !target.path.utf8.contains(0) else {
             throw DocumentFileError.invalidURL(target)
@@ -55,10 +64,13 @@ enum NewDocumentWriter {
         guard directory >= 0 else { throw systemError() }
         defer { _ = Darwin.close(directory) }
 
+        try source?.validate(in: directory)
+
         let temporary = ".folivyn-\(UUID().uuidString).tmp"
         // O_EXCL establishes ownership of this temporary name. Standard creation
         // permissions are filtered by the process umask and parent inheritance.
-        let file = openat(directory, temporary, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o666)
+        let mode: mode_t = source == nil ? 0o666 : 0o600
+        let file = openat(directory, temporary, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode)
         guard file >= 0 else { throw systemError() }
         var published = false
         defer {
@@ -80,11 +92,13 @@ enum NewDocumentWriter {
         // Refuse a changed temporary name rather than publishing someone else's
         // entry. Cleanup uses the same descriptor identity and never recurses.
         guard ownsTemporary(file, named: temporary, in: directory) else { throw systemError(ESTALE) }
-        let result = renameatx_np(directory, temporary, directory, target.lastPathComponent, UInt32(RENAME_EXCL))
+        try source?.validate(in: directory)
+        let flags: UInt32 = source == nil ? UInt32(RENAME_EXCL) : 0
+        let result = renameatx_np(directory, temporary, directory, target.lastPathComponent, flags)
         if result != 0 {
             let failure = errno
             if failure == EEXIST { throw DocumentFileError.externalConflict(target) }
-            // Unsupported filesystems fail closed: never retry with plain rename.
+            // Never retry an exclusive publication with a replacing rename.
             throw systemError(failure)
         }
         published = true
