@@ -243,3 +243,30 @@ UTF-16 BE. Full reads in that same run took 4.867, 33.555 and 34.576 ms.
 The test checks every result against the path-bound snapshot from Save.
 Other tests cover cancellation, sizes around chunk boundaries, invalid
 bytes at EOF, missing files and replacement by a same-content symlink.
+
+### Changed files and the save panel
+
+`EditorPerformanceChecks.testChangedSave` replaces the final UTF-16 unit
+of a private file with an alternating ASCII digit before each Save. Each
+trial verifies a changed disk snapshot and an unchanged byte count. The
+test compares the final on-disk contents to the editor after 30 writes.
+It also times the save panel's snapshot of the same file before each edit.
+This opt-in test writes approximately 630 MiB of temporary data per run.
+It never changes an input fixture.
+
+At `4c1cd64` on the local M4 and APFS volume, a warm Release run measured
+the following times in milliseconds. Save includes AppKit text access,
+conversion, conflict checks, file replacement and synchronous tab and
+recovery-state checks. Timing excludes opening the sheet, the user edit,
+waiting for a window draw and asynchronous recovery and observer work.
+
+| Input | Destination P50 | Destination P95 | Save P50 | Save P95 | Save max |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 MiB UTF-8, ASCII | 0.641 | 1.798 | 7.375 | 9.907 | 11.793 |
+| 10 MiB UTF-8, ASCII | 4.374 | 6.608 | 58.156 | 70.079 | 79.845 |
+| 10 MiB UTF-16 LE, Chinese and emoji | 3.993 | 4.335 | 12.826 | 14.011 | 14.485 |
+
+The unchanged-file benchmark passes a native Swift String. The editor
+supplies text backed by AppKit. On the 10 MiB ASCII text, measuring
+the UTF-8 length and then creating Data separately from that backing
+store consumed about 36 ms in a standalone diagnostic.

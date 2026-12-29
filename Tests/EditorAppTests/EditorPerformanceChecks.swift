@@ -66,6 +66,66 @@ final class EditorPerformanceChecks: XCTestCase {
         }
     }
 
+    /// Time an actual replacement and the save callbacks on a private file.
+    /// Never edit a supplied fixture, even in the opt-in benchmark target.
+    func testChangedSave() async throws {
+        _ = NSApplication.shared
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let documents = DocumentTabs()
+        let app = EditorApplication()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 640),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let content = EditorWindowContent(tabs: documents.view, target: app)
+        window.contentView = content
+        for (name, size, encoding) in [("1m", 1_024 * 1_024, TextFileEncoding.utf8),
+                                       ("10m", DocumentFile.maximumReadBytes, .utf8),
+                                       ("10m-le", DocumentFile.maximumReadBytes, .utf16LittleEndianBOM)] {
+            let units = encoding == .utf8 ? size : (size - 2) / 2
+            let line = String(repeating: encoding == .utf8 ? "abc" : "中🦊", count: 33) + "\n"
+            let initial = String(repeating: line, count: units / 100) + String(repeating: "x", count: units % 100)
+            let original = try DocumentFile.save(initial, to: folder.appendingPathComponent("\(name).txt"),
+                                                 encoding: encoding)
+            let session = EditorSession(file: original)
+            defer { documents.remove(session) }
+            documents.add(session)
+            session.changed = { content.refresh(session, in: documents, recoveryUnavailable: false) }
+            var unsaved = false
+            session.recoveryChanged = { unsaved = session.dirty }
+            var saves: [Double] = [], captures: [Double] = []
+            for index in 0..<30 {
+                try autoreleasepool {
+                    let file = try XCTUnwrap(session.file)
+                    let start = DispatchTime.now().uptimeNanoseconds
+                    let choice = try SaveDestinationChoice(capturing: file.url)
+                    captures.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
+                    XCTAssertEqual(choice.expectedSnapshot, file.diskSnapshot)
+                    session.undoStack.beginUndoGrouping()
+                    session.textView.insertText(index.isMultiple(of: 2) ? "0" : "1",
+                                                replacementRange: NSRange(location: units - 1, length: 1))
+                    session.undoStack.endUndoGrouping()
+                    XCTAssertTrue(unsaved)
+                    let request = SaveRequest(url: file.url, encoding: encoding, expectedSnapshot: file.diskSnapshot)
+                    let before = DispatchTime.now().uptimeNanoseconds
+                    let result = try DocumentOperations.save(request, for: session, among: documents.sessions)
+                    saves.append(Double(DispatchTime.now().uptimeNanoseconds - before) / 1_000_000)
+                    XCTAssertFalse(unsaved)
+                    XCTAssertFalse(window.isDocumentEdited)
+                    XCTAssertEqual(result.diskSnapshot.byteCount, size)
+                    XCTAssertNotEqual(result.diskSnapshot, file.diskSnapshot)
+                }
+            }
+            let readBack = try DocumentFile.read(original.url)
+            XCTAssertTrue(readBack.text.utf16.elementsEqual(session.textView.string.utf16))
+            XCTAssertEqual(readBack.diskSnapshot, session.file?.diskSnapshot)
+            report("destination-\(name)", captures)
+            report("changed-save-\(name)", saves)
+        }
+    }
+
     func testOpenAndDraw() async throws {
         _ = NSApplication.shared
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 640),
