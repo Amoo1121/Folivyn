@@ -1,5 +1,48 @@
 # Folivyn native acceptance validation
 
+## Local build and tests, 2026-12-30
+
+Code revision `420012e`. Apple M4, macOS 26.5.1, Xcode 26.6, Apple Swift
+6.3.3. Reproduce with `./scripts/verify-local.sh` after closing the generated
+app. All four processes completed the same XCTest suite with zero failures
+and no skipped tests. Opt-in timing diagnostics are run separately.
+
+| Process | XCTest cases | Elapsed suite time |
+| --- | ---: | ---: |
+| Debug | 392 | 32.8 s |
+| Release | 392 | 30.1 s |
+| Release, network denied, English | 392 | 29.9 s |
+| Release, network denied, Simplified Chinese | 392 | 30.0 s |
+
+The two sandboxed processes selected the requested interface language and
+ran the five preview-controller tests as part of the suite. The controller
+uses the same Swift source as the standalone extension. [Finder checks](quick-look-validation.md)
+record separate, interactive tests and provider selection. The [performance
+report](resource-validation.md) distinguishes offscreen measurements,
+actual file changes and idle app samples.
+
+Production targets built with complete concurrency checking and warnings
+as errors. A separate Release build in Swift 6 mode with warnings as
+errors also passed. The package retains its Swift 5 language setting.
+Neither command exercises older SDKs.
+
+The release arm64 bundle contained 21 files, including the nested Quick
+Look extension, totaling 1,834,013 bytes (1.75 MiB). Disk allocation was
+1,844 KiB. Strict signature checks passed for the app and extension. The
+root and bundled MIT licenses matched byte for byte. The extension had
+its sandbox and user-selected read-only entitlements. Both executables
+linked only to system libraries.
+
+| Local executable | SHA-256 |
+| --- | --- |
+| Folivyn | `4f7bb010ba4ba53557219f82dcd074d0b7527e04257c9db5f1315dae2dda641a` |
+| FolivynPreview | `0159950b80054d531c3dbd2c293de65817a1e08933755305951d67a5765be095` |
+
+The local signature is ad hoc. Developer ID distribution, notarization,
+macOS 14, VoiceOver, cold launch and end-to-end key-to-display latency
+remain unverified. File replacement still has a final filesystem race.
+See the [acceptance map](implementation-status.md) for other limits.
+
 ## Multiple tabs, 2026-12-30
 
 An offline Simplified Chinese Release run opened two local files named

@@ -1,13 +1,27 @@
 # Folivyn: English and Simplified Chinese validation
 
-Date: 2026-10-26. Revalidated after adopting the Folivyn name, including the executable, app identifier, and packaged resource bundles.
-
 Folivyn uses English as its development language and includes Simplified Chinese. Menus, toolbar actions, status messages, dialogs, file errors, and plain-text highlighting labels use bundled translations. The interface follows macOS language preferences.
+
+## December review, 2026-12-30
+
+Each locale has 204 interface strings, 15 file messages and five preview
+strings. The property lists have matching keys and no empty translations.
+The interface and file-message tests compare format placeholders. The
+suite checks singular and plural counts in recovery, CSV, JSON and preview
+status, plus localized suggested names for unsaved files.
+
+Run `./scripts/verify-local.sh` with Xcode to exercise both language
+preferences in separate network-denied Release processes. The tests
+verify that the selected language actually reaches the interface. See
+[the local build record](native-validation.md) for the results, and
+[draft recovery](recovery-validation.md) for restoring a Chinese-session
+JSON import in an English session. These checks do not assess every
+translation in every window width or with VoiceOver.
 
 ## Historical results from 2026-10-26
 
 The following counts and measurements precede the final native-acceptance fixes.
-Current results are linked at the end; these figures remain unchanged for traceability.
+These figures remain unchanged for traceability.
 
 - 27 tests passed: 12 file-handling tests, 6 editing-session tests, 3 input-safety tests, and 6 localization tests.
 - The same 27 tests passed with network access denied.
@@ -19,7 +33,7 @@ Current results are linked at the end; these figures remain unchanged for tracea
 
 The application now also bundles the MIT license. Its text was checked against the standard GitHub license template, the packaged copy matches the repository file, and the rebuilt app passes strict signature verification. No Swift source changed for this packaging update.
 
-## Reproduce automated tests
+### Original reproduction commands
 
 ```sh
 env DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \

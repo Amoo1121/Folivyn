@@ -16,6 +16,18 @@ limit, including after closing and immediately reopening the preview. No
 default handler was changed. The main app ran with network access denied.
 Finder's separate extension host was outside that restriction.
 
+### Registration after rebuilding
+
+Replacing the local build directory can remove the old development
+registration. After [the final December rebuild](native-validation.md)
+at `420012e`, the identifier query returned no match. Registering just
+the signed nested extension with `pluginkit -a` restored a single enabled
+entry at the new build path. No provider preference or default file
+association was set. The screen was locked for this last registration
+check. The visual Finder results above and below are from the earlier
+interactive runs. The final test suite also exercised the controller in
+both languages.
+
 ### Controller and offline coverage
 
 The Swift package now compiles the extension controller and its two string
