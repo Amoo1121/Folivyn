@@ -89,7 +89,9 @@ Use `⌘L` to jump to a logical line; soft wrapping does not add line numbers. T
 Save and Save As panels include an encoding selector for UTF-8, UTF-8 BOM,
 and UTF-16 LE/BE BOM. The default preserves the document's encoding. Ordinary
 Save keeps that encoding; cancelling a panel changes neither the document nor
-the file. Encoding selection does not normalize line endings.
+the file. Encoding selection does not normalize line endings. If the first
+character of your text is U+FEFF, choose a BOM encoding so it remains part
+of the text when reopened.
 
 Choose **File → Export a Copy…** to write all the text to a new filename
 without changing the current tab, undo history or save status. If an edit or

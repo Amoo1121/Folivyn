@@ -4,6 +4,7 @@
 "file.error.tooLarge" = "Text files up to %ld MiB are supported.";
 "file.error.unsupportedEncoding" = "Supported encodings are UTF-8 and UTF-16 LE / BE with a BOM.";
 "file.error.invalidTextEncoding" = "The file is not valid UTF-8 or UTF-16 text with a BOM. No replacement characters were inserted.";
+"file.error.ambiguousUTF8Prefix" = "The text begins with U+FEFF. In Save As or Export a Copy, choose UTF-8 BOM or UTF-16 with a BOM to keep this character when reopening the file.";
 "file.error.externalConflict" = "“%@” has been changed, deleted, or replaced on disk. Reload it or save your changes to another file.";
 "file.error.multipleHardLinks" = "This file has multiple hard links. Save to a new file to preserve the existing links.";
 "file.error.readFailed" = "Unable to read the file: %@";

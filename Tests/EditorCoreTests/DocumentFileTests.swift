@@ -59,6 +59,49 @@ final class DocumentFileTests: XCTestCase {
         }
     }
 
+    func testOnlyOneEncodingMarkIsRemovedAndTheNextRemainsText() throws {
+        let text = "\u{FEFF}\u{FEFF}正文\u{FFFE}👩🏽‍💻\r\n"
+        for (encoding, codec) in [(TextFileEncoding.utf8BOM, String.Encoding.utf8),
+                                  (.utf16LittleEndianBOM, .utf16LittleEndian),
+                                  (.utf16BigEndianBOM, .utf16BigEndian)] {
+            let url = directory.appendingPathComponent(encoding.rawValue)
+            let bytes = encoding.byteOrderMark + (try XCTUnwrap(text.data(using: codec)))
+            try bytes.write(to: url)
+            let loaded = try DocumentFile.read(url)
+            XCTAssertEqual(loaded.encoding, encoding)
+            XCTAssertTrue(loaded.text.utf16.elementsEqual(text.utf16), encoding.rawValue)
+            let preview = try TextPreview.read(url)
+            XCTAssertTrue(preview.text.utf16.elementsEqual(text.utf16), encoding.rawValue)
+            _ = try DocumentFile.save(loaded.text, to: url, encoding: encoding, expectedSnapshot: loaded.diskSnapshot)
+            XCTAssertEqual(try Data(contentsOf: url), bytes, encoding.rawValue)
+        }
+    }
+
+    func testBareUTF8CannotDropTheFirstSourceCharacterWhenReopened() throws {
+        let text = "\u{FEFF}source"
+        let original = try DocumentFile.save("original", to: directory.appendingPathComponent("initial"), encoding: .utf8)
+        let next = directory.appendingPathComponent("copy")
+        XCTAssertThrowsError(try DocumentFile.save(text, to: original.url, encoding: .utf8,
+                                                    expectedSnapshot: original.diskSnapshot)) {
+            XCTAssertEqual($0 as? DocumentFileError, .ambiguousUTF8Prefix)
+        }
+        XCTAssertThrowsError(try DocumentFile.exportCopy(text, to: next, encoding: .utf8))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: next.path))
+        XCTAssertEqual(try Data(contentsOf: original.url), Data("original".utf8))
+        try DocumentFile.exportCopy(text, to: next, encoding: .utf8BOM)
+        XCTAssertTrue(try DocumentFile.read(next).text.utf16.elementsEqual(text.utf16))
+    }
+
+    func testInvalidUTF8AfterASecondMarkIsNeverRepaired() throws {
+        let url = directory.appendingPathComponent("bad.txt")
+        let bytes = TextFileEncoding.utf8BOM.byteOrderMark
+        let input = bytes + bytes + Data([0x61, 0xF4, 0x90, 0x80, 0x80])
+        try input.write(to: url)
+        XCTAssertThrowsError(try DocumentFile.read(url))
+        XCTAssertThrowsError(try TextPreview.read(url))
+        XCTAssertEqual(try Data(contentsOf: url), input)
+    }
+
     func testEmptyFilesAndBOMOnlyFilesRoundTrip() throws {
         for encoding in TextFileEncoding.allCases {
             let url = directory.appendingPathComponent("empty-\(encoding.rawValue)")

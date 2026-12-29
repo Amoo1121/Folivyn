@@ -47,7 +47,7 @@ final class DocumentFileLocalizationTests: XCTestCase {
             .invalidURL(URL(string: "https://example.invalid/file.txt")!),
             .fileNotFound(url), .notRegularFile(url),
             .tooLarge(actualBytes: Int64(DocumentFile.maximumReadBytes + 1), limitBytes: DocumentFile.maximumReadBytes),
-            .unsupportedEncoding, .invalidTextEncoding, .externalConflict(url), .multipleHardLinks(url),
+            .unsupportedEncoding, .invalidTextEncoding, .ambiguousUTF8Prefix, .externalConflict(url), .multipleHardLinks(url),
             .readFailed(url, reason: "Access denied"), .saveFailed(url, reason: "Disk full")
         ]
         let english = try localizedBundle("en")

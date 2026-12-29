@@ -32,6 +32,14 @@ public enum TextFileEncoding: String, CaseIterable, Sendable {
         case .utf16BigEndianBOM: return "UTF-16 BE BOM"
         }
     }
+
+    func validatePrefix(of text: String) throws {
+        // A bare UTF-8 stream starting with this scalar would reopen with
+        // its first character consumed as a file signature.
+        if self == .utf8 && text.unicodeScalars.first == "\u{FEFF}" {
+            throw DocumentFileError.ambiguousUTF8Prefix
+        }
+    }
 }
 
 /// A path-bound byte snapshot. Touching or atomically replacing a file with
@@ -63,6 +71,7 @@ public enum DocumentFileError: Error, LocalizedError, Equatable {
     case tooLarge(actualBytes: Int64, limitBytes: Int)
     case unsupportedEncoding
     case invalidTextEncoding
+    case ambiguousUTF8Prefix
     case externalConflict(URL)
     case multipleHardLinks(URL)
     case readFailed(URL, reason: String)
@@ -87,6 +96,8 @@ public enum DocumentFileError: Error, LocalizedError, Equatable {
             return CoreLocalization.string("file.error.unsupportedEncoding", bundle: bundle)
         case .invalidTextEncoding:
             return CoreLocalization.string("file.error.invalidTextEncoding", bundle: bundle)
+        case .ambiguousUTF8Prefix:
+            return CoreLocalization.string("file.error.ambiguousUTF8Prefix", bundle: bundle)
         case .externalConflict(let url):
             return CoreLocalization.string("file.error.externalConflict", bundle: bundle, arguments: [url.lastPathComponent])
         case .multipleHardLinks:
@@ -165,6 +176,7 @@ public enum DocumentFile {
         if let expectedSnapshot, expectedSnapshot.destination != target {
             throw DocumentFileError.externalConflict(url)
         }
+        try encoding.validatePrefix(of: text)
         let byteCount = encoding.byteCount(for: text)
         guard byteCount <= maximumReadBytes else {
             throw DocumentFileError.tooLarge(actualBytes: Int64(byteCount), limitBytes: maximumReadBytes)
@@ -221,6 +233,7 @@ public enum DocumentFile {
         guard LocalDocumentURL.accepts(url), !url.hasDirectoryPath, !url.lastPathComponent.isEmpty else {
             throw DocumentFileError.invalidURL(url)
         }
+        try encoding.validatePrefix(of: text)
         // Resolve the directory only. Exclusive publication must reject a link
         // at the final name, including a dangling link to a missing destination.
         let parent = try LocalDocumentURL.resolve(url.deletingLastPathComponent())
@@ -304,19 +317,21 @@ public enum DocumentFile {
     }
 
     private static func decode(_ data: Data) throws -> (text: String, encoding: TextFileEncoding) {
-        let bytes = [UInt8](data)
         // A UTF-16 LE file may begin with U+0000, which shares the UTF-32 LE
         // signature. Prefer the explicitly supported UTF-16 representation;
         // every accepted byte sequence must survive an unchanged save exactly.
-        if bytes.starts(with: [0xFF, 0xFE]) {
-            return (try decodeUTF16(Array(bytes.dropFirst(2)), littleEndian: true), .utf16LittleEndianBOM)
+        if data.starts(with: [0xFF, 0xFE]) {
+            return (try decodeUTF16(Array(data.dropFirst(2)), littleEndian: true), .utf16LittleEndianBOM)
         }
-        if bytes.starts(with: [0xFE, 0xFF]) {
-            return (try decodeUTF16(Array(bytes.dropFirst(2)), littleEndian: false), .utf16BigEndianBOM)
+        if data.starts(with: [0xFE, 0xFF]) {
+            return (try decodeUTF16(Array(data.dropFirst(2)), littleEndian: false), .utf16BigEndianBOM)
         }
-        let hasBOM = bytes.starts(with: [0xEF, 0xBB, 0xBF])
-        let payload = hasBOM ? Array(bytes.dropFirst(3)) : bytes
-        guard let text = String(bytes: payload, encoding: .utf8) else {
+        let hasBOM = data.starts(with: [0xEF, 0xBB, 0xBF])
+        let payload = data.dropFirst(hasBOM ? 3 : 0)
+        // Foundation's UTF-8 initializer can consume another BOM. Swift
+        // keeps the leading scalar, and checking the bytes rejects repairs.
+        let text = String(decoding: payload, as: UTF8.self)
+        guard Data(text.utf8) == payload else {
             throw DocumentFileError.invalidTextEncoding
         }
         return (text, hasBOM ? .utf8BOM : .utf8)

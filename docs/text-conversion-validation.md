@@ -1,5 +1,19 @@
 # Explicit text conversion validation
 
+## Leading U+FEFF, 2026-12-30
+
+A 35-byte UTF-8 file with an encoding mark followed by two literal U+FEFF
+characters became 32 bytes after an unchanged save. Both Open and Quick Look
+consumed a second mark through the Foundation initializer. They now remove
+exactly one signature. Tests compare the source UTF-16 units and disk bytes
+for all three BOM encodings. Invalid bytes following a second mark still fail.
+
+If the first source character is U+FEFF, writing bare UTF-8 would turn it
+into a signature on the next Open. Save and Export now explain the ambiguity
+before publishing anything. An explicit BOM encoding keeps the character.
+
+## Previous conversion checks
+
 2026-11-04, Apple M4 / macOS 26.5.1, local arm64 Release app, denied-network launch.
 
 ## Native behavior

@@ -26,6 +26,32 @@ final class DocumentOperationsTests: XCTestCase {
     }
 
     @MainActor
+    func testAmbiguousFirstScalarKeepsUndoAndBaselineUntilExplicitBOMChoice() async throws {
+        _ = NSApplication.shared
+        let original = try DocumentFile.save("draft first", to: folder.appendingPathComponent("leading.txt"), encoding: .utf8)
+        let session = EditorSession(file: original)
+        defer { session.detach() }
+        session.undoStack.beginUndoGrouping()
+        session.textView.insertText("\u{FEFF}", replacementRange: NSRange(location: 0, length: 0))
+        session.undoStack.endUndoGrouping()
+        let request = SaveRequest(url: original.url, encoding: .utf8, expectedSnapshot: original.diskSnapshot)
+        XCTAssertThrowsError(try DocumentOperations.save(request, for: session, among: [session])) {
+            XCTAssertEqual($0 as? DocumentFileError, .ambiguousUTF8Prefix)
+        }
+        XCTAssertTrue(session.dirty)
+        XCTAssertTrue(session.undoStack.canUndo)
+        XCTAssertEqual(session.file?.diskSnapshot, original.diskSnapshot)
+        XCTAssertEqual(try Data(contentsOf: original.url), Data("draft first".utf8))
+        let withMark = SaveRequest(url: original.url, encoding: .utf8BOM, expectedSnapshot: original.diskSnapshot)
+        try DocumentOperations.save(withMark, for: session, among: [session])
+        XCTAssertFalse(session.dirty)
+        XCTAssertEqual(try DocumentFile.read(original.url).text, "\u{FEFF}draft first")
+        session.undoStack.undo()
+        XCTAssertEqual(session.textView.string, "draft first")
+        XCTAssertTrue(session.dirty)
+    }
+
+    @MainActor
     func testConfirmedSaveAsToSelfCannotAdoptExternallyChangedBytes() async throws {
         let session = try editedSession()
         defer { session.detach() }

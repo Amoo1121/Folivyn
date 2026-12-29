@@ -138,10 +138,9 @@ public enum TextPreview {
             if cursor + length > end { break }
             cursor += length
         }
-        // Validation above makes this strict initializer succeed without repairs.
-        guard let text = String(bytes: bytes[offset..<cursor], encoding: .utf8) else {
-            throw DocumentFileError.invalidTextEncoding
-        }
+        // Already validated. The BOM was handled once, so a leading U+FEFF
+        // in the payload is source text and must remain visible to the editor.
+        let text = String(decoding: bytes[offset..<cursor], as: UTF8.self)
         return (text, cursor < bytes.count)
     }
 
