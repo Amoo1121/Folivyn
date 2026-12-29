@@ -21,11 +21,25 @@ Finder's separate extension host was outside that restriction.
 The Swift package now compiles the extension controller and its two string
 tables as a test dependency. The release still uses the extension entry
 point and its own resource bundle. No test product is copied into the app.
-The four controller tests passed in separate network-denied XCTest runs
+The five controller tests passed in separate network-denied XCTest runs
 with English and Simplified Chinese language preferences. They exercise
 the AppKit view, real bounded reads, unavailable files and a slow first
 request completing after a newer one. Both requests must finish exactly
 once. The obsolete request reports cancellation.
+
+An immediate dismissal before the next run loop turn previously missed
+the request altogether. The hidden view received the text and the host
+received success. The controller now registers the cancellable task during
+Quick Look's main-thread preparation callback. The read stays off the
+main actor. A regression test requires a cancellation result and empty
+text. Production targets also built with complete concurrency checks and
+in Swift 6 mode, with compiler warnings treated as errors.
+
+In the repackaged build, Finder showed the Folivyn header with the editor
+closed. Five rapid left/right switches from Python ended on the JSON
+sample with Chinese text and emoji. Closing and reopening immediately
+kept the JSON. Switching right and closing in one sequence, then pressing
+Space again, showed only the Python source. No default application changed.
 
 A separate regression reproduced missing syntax colors when hiding a ready
 preview within the coloring delay. Both controllers now resume coloring

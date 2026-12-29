@@ -94,6 +94,21 @@ final class QuickLookControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testImmediateDismissalCancelsBeforeReturningToTheRunLoop() async throws {
+        _ = NSApplication.shared
+        let url = directory.appendingPathComponent("brief.py")
+        try Data("print(1)".utf8).write(to: url)
+        let controller = PreviewViewController()
+        let (view, _) = try content(controller)
+        let result: Error? = await withCheckedContinuation { completion in
+            controller.preparePreviewOfFile(at: url) { error in completion.resume(returning: error) }
+            controller.viewDidDisappear()
+        }
+        XCTAssertEqual((result as NSError?)?.code, NSUserCancelledError)
+        XCTAssertTrue(view.string.isEmpty)
+    }
+
+    @MainActor
     func testCancelledNoncooperativeReadCompletesOnceWithoutReplacingANewerPreview() async throws {
         _ = NSApplication.shared
         let old = directory.appendingPathComponent("old.txt")

@@ -61,9 +61,10 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
         preferredContentSize = NSSize(width: 800, height: 600)
     }
 
-    nonisolated func preparePreviewOfFile(at url: URL, completionHandler handler: @escaping (Error?) -> Void) {
-        Task { @MainActor [weak self] in
-            guard let self else { handler(CocoaError(.userCancelled)); return }
+    nonisolated func preparePreviewOfFile(at url: URL, completionHandler handler: @escaping @Sendable (Error?) -> Void) {
+        // QLPreviewingController guarantees a main-thread call. Register the
+        // request before returning so immediate dismissal can cancel it.
+        MainActor.assumeIsolated {
             self.prepare(url, completionHandler: handler)
         }
     }
@@ -81,6 +82,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
         status.toolTip = status.stringValue
         let reader = self.reader
         request = Task { @MainActor [weak self] in
+            guard !Task.isCancelled else { handler(CocoaError(.userCancelled)); return }
             let read = Task.detached(priority: .userInitiated) { try reader(url) }
             let result = await withTaskCancellationHandler { await read.result } onCancel: { read.cancel() }
             guard let self, !Task.isCancelled, self.revision == expectedRevision else {
