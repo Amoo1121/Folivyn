@@ -15,6 +15,11 @@ structured views. The first save requires a new name. Tests exercise an
 existing destination, an origin removed since import and an independently
 open tab.
 
+The first foreground restore now reuses the same untouched launch tab as
+Open and Import. Tests preserve deliberate new tabs, redo after undoing
+back to empty, active composition, manual language choices and background
+opens. A removed tab no longer observes its old undo manager.
+
 ## Earlier interruption checks
 
 2026-11-04, Apple M4 arm64, macOS 26.5.1 / Xcode 26.6. Local arm64 release app.

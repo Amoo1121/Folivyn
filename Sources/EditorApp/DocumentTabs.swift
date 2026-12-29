@@ -19,6 +19,7 @@ final class DocumentTabs: NSObject, NSMenuItemValidation {
         var dirty: Bool
     }
     private var rows: [UUID: Row] = [:]
+    private weak var launchTab: EditorSession?
 
     override init() {
         super.init()
@@ -31,8 +32,17 @@ final class DocumentTabs: NSObject, NSMenuItemValidation {
         menu.addItem(.separator())
     }
 
-    func add(_ session: EditorSession, select: Bool = true) {
+    func add(_ session: EditorSession, select: Bool = true, isLaunchTab: Bool = false) {
         guard rows[session.id] == nil else { return }
+        // Only the first foreground open, import or restoration can reuse
+        // the placeholder. New, even if later closed, makes both tabs real.
+        if select, session.documentURL != nil || session.requiresNewFile,
+           let empty = launchTab, sessions.count == 1, current === empty,
+           empty.documentURL == nil, empty.revision == 0, empty.languageOverride == nil,
+           DocumentOperations.isReady(empty), !empty.dirty, empty.textView.string.isEmpty {
+            remove(empty)
+        }
+        launchTab = isLaunchTab && sessions.isEmpty ? session : nil
         sessions.append(session)
         rebuild()
         view.addTabViewItem(session.item)
@@ -41,6 +51,7 @@ final class DocumentTabs: NSObject, NSMenuItemValidation {
 
     func remove(_ session: EditorSession) {
         guard let index = sessions.firstIndex(where: { $0 === session }) else { return }
+        if launchTab === session { launchTab = nil }
         session.detach()
         sessions.remove(at: index)
         rebuild()

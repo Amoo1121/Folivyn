@@ -32,7 +32,6 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     private var pendingBatches: [[URL]] = []
     private let opening = DocumentOpenQueue()
     private let openingIndicator = NSProgressIndicator()
-    private var launchTab: UUID?
     private var recentFiles: RecentFilesCoordinator!
 
     private var current: EditorSession? { documents.current }
@@ -41,9 +40,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         installMenu()
         createWindow()
         configureOpening()
-        let first = EditorSession()
-        launchTab = first.id
-        addSession(first)
+        addSession(EditorSession(), isLaunchTab: true)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         setUpRecovery()
@@ -333,7 +330,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         ])
     }
 
-    private func addSession(_ session: EditorSession, select: Bool = true) {
+    private func addSession(_ session: EditorSession, select: Bool = true, isLaunchTab: Bool = false) {
         session.rejectedLongLine = { [weak self, weak session] in
             // Leave the native edit/undo transaction before showing an alert.
             DispatchQueue.main.async {
@@ -352,7 +349,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
             else { recovery?.clear(documentID: session.id) }
         }
         session.startFileObservation()
-        documents.add(session, select: select)
+        documents.add(session, select: select, isLaunchTab: isLaunchTab)
         guard select else {
             session.presentation?.hidePreview()
             refresh(session)
@@ -542,11 +539,6 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         }
         opening.showNew = { [weak self] loaded, select in
             guard let self else { return }
-            if select, sessions.count == 1, let empty = sessions.first,
-               empty.id == launchTab, empty.revision == 0, !empty.dirty,
-               empty.languageOverride == nil, empty.documentURL == nil, empty.textView.string.isEmpty {
-                documents.remove(empty)
-            }
             let session = loaded.makeSession()
             addSession(session, select: select)
             if session.importEncoding == nil { recentFiles.noteSuccessfulOpen(loaded.url) }
@@ -730,6 +722,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
                 switch RecoveryPrompt.present(drafts: scan.drafts, issueCount: scan.issues.count, strings: RecoveryStrings.make()) {
                 case .later: break
                 case .restoreAll:
+                    var focus: DocumentOpenQueue.Focus? = .init(current)
                     for draft in scan.drafts {
                         if TextLayoutBudget.layout(for: draft.snapshot.text) == .preview {
                             await offerLongDraftExport(draft.snapshot)
@@ -737,7 +730,9 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
                         }
                         let claimed = try await recovery.claim(draft, as: UUID())
                         let session = EditorSession(recovered: claimed.snapshot)
-                        addSession(session)
+                        let select = focus?.allowsSelection(current) == true && opening.canSelect()
+                        addSession(session, select: select)
+                        focus = select ? .init(current) : nil
                     }
                 case .discardRecoveredDrafts:
                     for draft in scan.drafts { try await recovery.discardRecovered(draft.reference) }

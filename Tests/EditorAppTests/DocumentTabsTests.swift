@@ -28,6 +28,73 @@ final class DocumentTabsTests: XCTestCase {
     }
 
     @MainActor
+    func testFirstRestoreOrOpenReplacesOnlyTheUntouchedLaunchTab() async throws {
+        _ = NSApplication.shared
+        for incoming in [EditorSession(recovered: .init(documentID: UUID(), generation: 1, text: "")),
+                         EditorSession(readOnlyURL: URL(fileURLWithPath: "/example/preview.txt"))] {
+            let tabs = DocumentTabs()
+            defer { tabs.sessions.forEach(tabs.remove) }
+            let launch = EditorSession()
+            tabs.add(launch, isLaunchTab: true)
+            let launchItem = try XCTUnwrap(tabs.menu.items.last)
+            tabs.add(incoming)
+            XCTAssertEqual(tabs.sessions.count, 1)
+            XCTAssertTrue(tabs.current === incoming)
+            XCTAssertFalse(tabs.validateMenuItem(launchItem))
+            XCTAssertEqual(tabs.menu.items.last?.keyEquivalent, "1")
+            XCTAssertNil(launch.textView.delegate)
+            let revision = launch.revision
+            NotificationCenter.default.post(name: .NSUndoManagerDidUndoChange, object: launch.undoStack)
+            XCTAssertEqual(launch.revision, revision)
+            tabs.add(EditorSession(recovered: .init(documentID: UUID(), generation: 2, text: "second")))
+            XCTAssertEqual(tabs.sessions.count, 2)
+            XCTAssertTrue(tabs.sessions.first === incoming)
+        }
+    }
+
+    @MainActor
+    func testBackgroundOpenNewUndoAndCompositionKeepTheLaunchTab() async throws {
+        _ = NSApplication.shared
+        enum Case: CaseIterable { case background, new, undo, marked, language, editing }
+        for scenario in Case.allCases {
+            let tabs = DocumentTabs()
+            defer { tabs.sessions.forEach(tabs.remove) }
+            let first = EditorSession()
+            tabs.add(first, isLaunchTab: true)
+            let replace = NSRange(location: 0, length: 0)
+            switch scenario {
+            case .background: break
+            case .new:
+                let new = EditorSession()
+                tabs.add(new)
+                XCTAssertEqual(tabs.sessions.count, 2)
+                tabs.remove(new)
+            case .undo:
+                first.undoStack.beginUndoGrouping()
+                first.textView.insertText("🦊", replacementRange: replace)
+                first.undoStack.endUndoGrouping()
+                first.undoStack.undo()
+                XCTAssertTrue(first.undoStack.canRedo)
+                XCTAssertFalse(first.dirty)
+            case .marked:
+                first.textView.setMarkedText("中", selectedRange: NSRange(location: 1, length: 0), replacementRange: replace)
+            case .language: first.languageOverride = .python
+            case .editing: first.lineEditPending = true
+            }
+            let restored = EditorSession(recovered: .init(documentID: UUID(), generation: 1, text: "draft"))
+            tabs.add(restored, select: scenario != .background && scenario != .marked)
+            XCTAssertEqual(tabs.sessions.count, 2, "\(scenario)")
+            XCTAssertTrue(tabs.sessions.first === first)
+            if scenario == .background || scenario == .marked { XCTAssertTrue(tabs.current === first) }
+            if scenario == .marked { XCTAssertTrue(first.textView.hasMarkedText()) }
+            if scenario == .undo {
+                first.undoStack.redo()
+                XCTAssertEqual(first.textView.string, "🦊")
+            }
+        }
+    }
+
+    @MainActor
     func testMenuTargetsTabIdentityAndRejectsStaleAndBlockedSelections() async throws {
         _ = NSApplication.shared
         let tabs = DocumentTabs()

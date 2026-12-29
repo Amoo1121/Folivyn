@@ -327,6 +327,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         sourceChanged = nil
         recoveryChanged = nil
         rejectedLongLine = nil
+        textView.delegate = nil
+        NotificationCenter.default.removeObserver(self, name: nil, object: undoStack)
         reloadRequest?.cancel()
         stopFileObservation()
         presentation?.cancel()
