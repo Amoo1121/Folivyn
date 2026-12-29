@@ -3,6 +3,40 @@ import XCTest
 @testable import EditorCore
 
 final class TextLineIndexTests: XCTestCase {
+    func testInlineUpdateAgreesWithFullScanAtEverySeparatorBoundary() throws {
+        var checked = 0
+        for source in ["", "ab", "a\r\nb\r\nc", "a\nb\nc", "abc\r\ncd\n", "a\rb\nc", "\r\n\n\r", "a\u{85}bc\u{2028}d\u{2029}"] {
+            let index = try TextLineIndex.build(source)
+            for start in 0...index.utf16Count {
+                for end in start...index.utf16Count {
+                    let range = NSRange(location: start, length: end - start)
+                    for value in ["", "x", "x\n", "x\r\n", "\r\n", "你好", "⛰️", "🦊", "\r", "\n", "\u{85}", "\u{2028}", "\u{2029}"] {
+                        guard let changed = index.editingLine(in: range, replacement: value) else { continue }
+                        let result = (source as NSString).replacingCharacters(in: range, with: value)
+                        let expected = try TextLineIndex.build(result)
+                        XCTAssertEqual(changed.utf16Count, expected.utf16Count)
+                        XCTAssertEqual(changed.newlineStyle, expected.newlineStyle)
+                        XCTAssertEqual(changed.lineCount, expected.lineCount)
+                        for line in 1...expected.lineCount {
+                            XCTAssertEqual(changed.range(forLine: line), expected.range(forLine: line))
+                            XCTAssertEqual(changed.range(forLine: line, includingLineEnding: true),
+                                           expected.range(forLine: line, includingLineEnding: true))
+                        }
+                        checked += 1
+                    }
+                }
+            }
+        }
+        XCTAssertGreaterThan(checked, 200)
+        let index = try TextLineIndex.build("a\rb\nc")
+        for range in [NSRange(location: 2, length: 1), NSRange(location: NSNotFound, length: 0),
+                      NSRange(location: 1, length: Int.max)] {
+            XCTAssertNil(index.editingLine(in: range, replacement: ""))
+        }
+        XCTAssertNil(index.editingLine(in: NSRange(location: 1, length: 0),
+                                       replacement: String(repeating: "x", count: 1_025)))
+    }
+
     func testEmptySingleAndTrailingEmptyLines() throws {
         let empty = try TextLineIndex.build("")
         XCTAssertEqual(empty.lineCount, 1)

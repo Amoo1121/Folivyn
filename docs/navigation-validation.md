@@ -3,6 +3,25 @@
 Dates: 2026-11-03 and 2026-11-04. Environment: Apple Silicon, macOS 26.5.1, Xcode 26.6.
 Status: integrated with the scoped evidence below; complete V1 acceptance remains open.
 
+## Line numbers during typing, December 30
+
+A native key trial on a file with exactly 10 MiB of ASCII input lost
+the line index after one additional character. Navigation now has
+headroom up to 12 Mi UTF-16 units, with the original one-million-line
+ceiling. The independent file write and command size limits still apply.
+
+The gutter uses the edited range reported by TextKit for small changes
+within a line, up to 150,000 lines. If TextKit includes the paragraph
+terminator when adjusting attributes, the fast path checks that the
+terminator matches. Ambiguous CRLF joins, large changes, and multiple
+ranges use a full scan. The synchronous fallback is limited to 32,768
+UTF-16 units. Larger rescans keep the previous debounce, cancellation
+and stale revision checks.
+
+Tests compare incremental results to full scans at every range of small
+mixed-ending examples. A 10 MiB AppKit test checks immediate offsets,
+a subsequent new line, and refusal to overwrite the original after growth.
+
 ## Window state, December 30
 
 A network-denied Release restored one generated JSON draft as the sole

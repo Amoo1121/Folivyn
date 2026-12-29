@@ -6,6 +6,56 @@ import XCTest
 
 final class EditorNavigationTests: XCTestCase {
     @MainActor
+    func testCurrentGutterSurvivesTypingAndReindexesChangedLineEndingsImmediately() async throws {
+        _ = NSApplication.shared
+        let session = EditorSession()
+        defer { session.detach() }
+        let view = session.textView
+        view.insertText("a\rb\nc", replacementRange: NSRange(location: 0, length: 0))
+        try await waitUntil { session.lineRuler.displayedRevision == session.revision }
+        view.insertText("🦊", replacementRange: NSRange(location: 0, length: 0))
+        XCTAssertEqual(session.lineRuler.displayedRevision, session.revision)
+        XCTAssertTrue(session.goToLine(3))
+        XCTAssertEqual(view.selectedRange().location, 6)
+        view.insertText("", replacementRange: NSRange(location: 4, length: 1))
+        XCTAssertEqual(view.string, "🦊a\r\nc")
+        XCTAssertEqual(session.lineRuler.currentIndex?.newlineStyle, .crlf)
+        XCTAssertEqual(session.lineRuler.currentIndex?.lineCount, 2)
+        XCTAssertTrue(session.goToLine(2))
+        XCTAssertEqual(view.selectedRange().location, 5)
+        view.insertText("\u{2029}", replacementRange: NSRange(location: 0, length: 0))
+        XCTAssertEqual(session.lineRuler.currentIndex?.newlineStyle, .mixed)
+        XCTAssertTrue(session.goToLine(3))
+        XCTAssertEqual(view.selectedRange().location, 6)
+    }
+
+    @MainActor
+    func testNavigationRetainsHeadroomWhenGrowingAFileAtTheReadLimit() async throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = String(repeating: String(repeating: "a", count: 127) + "\n", count: 81_920)
+        let file = try DocumentFile.save(source, to: root.appendingPathComponent("limit.txt"), encoding: .utf8)
+        XCTAssertEqual(file.diskSnapshot.byteCount, DocumentFile.maximumReadBytes)
+        let session = EditorSession(file: file)
+        defer { session.detach() }
+        try await waitUntil { session.lineRuler.displayedRevision == session.revision }
+        session.textView.insertText("a", replacementRange: NSRange(location: 0, length: 0))
+        XCTAssertEqual(session.lineRuler.displayedRevision, session.revision)
+        XCTAssertEqual(session.lineRuler.currentIndex?.insertionRange(forLine: 81_921)?.location,
+                       DocumentFile.maximumReadBytes + 1)
+        session.textView.insertText("\n", replacementRange: NSRange(location: 1, length: 0))
+        try await waitUntil { session.lineRuler.displayedRevision == session.revision }
+        XCTAssertEqual(session.lineRuler.currentIndex?.lineCount, 81_922)
+        XCTAssertThrowsError(try DocumentFile.save(session.textView.string, to: file.url, encoding: file.encoding,
+                                                   expectedSnapshot: file.diskSnapshot)) {
+            guard case DocumentFileError.tooLarge = $0 else { return XCTFail("\($0)") }
+        }
+        XCTAssertEqual(try DocumentFile.snapshotIfPresent(file.url), file.diskSnapshot)
+    }
+
+    @MainActor
     func testFirstKeystrokeAfterOpeningEditsTheVisibleStartAndReloadKeepsSelection() throws {
         _ = NSApplication.shared
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

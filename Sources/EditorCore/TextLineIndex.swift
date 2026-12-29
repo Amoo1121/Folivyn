@@ -31,6 +31,64 @@ public struct TextLineIndex: Sendable {
     ) throws -> TextLineIndex {
         guard (0...(10 * 1_024 * 1_024)).contains(limits.maximumUTF16Units),
               (1...1_000_000).contains(limits.maximumLines) else { throw TextLineIndexError.invalidLimits }
+        return try scan(source, limits: limits, isCancelled: isCancelled)
+    }
+
+    // Leave headroom for typing into an open file at the import ceiling.
+    // This allowance never applies to file writes or command planning.
+    private static let navigationLimits = Limits(maximumUTF16Units: 12 * 1_024 * 1_024)
+
+    package static func navigation(_ source: String) throws -> TextLineIndex {
+        try scan(source, limits: navigationLimits, isCancelled: { Task<Never, Never>.isCancelled })
+    }
+
+    /// Reuse verified line endings for a small, single-line storage edit.
+    /// Return nil when the edit might split a CRLF or join two separators.
+    package func editingLine(in range: NSRange, replacement: String) -> TextLineIndex? {
+        guard lineCount <= 150_000, (0...2_048).contains(range.length),
+              let line = lineNumber(atUTF16Offset: range.location),
+              let content = self.range(forLine: line) else { return nil }
+        var range = range
+        var units = replacement.utf16[...]
+        if range.length > NSMaxRange(content) - range.location {
+            // TextKit can extend a storage edit to the paragraph terminator
+            // when it fixes typing attributes. Reuse only a proven same ending.
+            guard line < lineCount, NSMaxRange(range) == starts[line],
+                  range.location <= NSMaxRange(content) else { return nil }
+            let expected: [UInt16]
+            switch newlineStyle {
+            case .lf: expected = [10]
+            case .crlf: expected = [13, 10]
+            case .cr: expected = [13]
+            case .nel: expected = [0x85]
+            case .lineSeparator: expected = [0x2028]
+            case .paragraphSeparator: expected = [0x2029]
+            default: return nil
+            }
+            guard units.suffix(expected.count).elementsEqual(expected) else { return nil }
+            range.length -= expected.count
+            units = units.dropLast(expected.count)
+        }
+        var count = 0
+        for unit in units {
+            switch unit {
+            case 10, 13, 0x85, 0x2028, 0x2029: return nil
+            default: count += 1
+            }
+            if count > 1_024 { return nil }
+        }
+        let delta = count - range.length
+        guard utf16Count + delta <= Self.navigationLimits.maximumUTF16Units,
+              !(count == 0 && range == content && line > 1 && line < lineCount) else { return nil }
+        if delta == 0 { return self }
+        var updated = starts
+        for index in line..<updated.count { updated[index] += delta }
+        return TextLineIndex(utf16Count: utf16Count + delta, newlineStyle: newlineStyle,
+                             starts: updated, endingLengths: endingLengths)
+    }
+
+    private static func scan(_ source: String, limits: Limits,
+                             isCancelled: @Sendable () -> Bool) throws -> TextLineIndex {
         if isCancelled() { throw CancellationError() }
         var starts = [0]
         var endings: [UInt8] = []

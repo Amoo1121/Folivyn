@@ -20,13 +20,15 @@ final class LineNumberRuler: NSRulerView {
     private weak var sourceTextView: NSTextView?
     private let currentRevision: () -> UInt64
     private let builder: Builder
+    private var nextIndex: TextLineIndex?
+    private var pendingStorageChanges = false
     private var indexTask: Task<Void, Never>?
     private var generation: UInt64 = 0
     private var pendingRevision: UInt64?
     private let labelFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
 
     init(textView: NSTextView, revision: @escaping () -> UInt64,
-         builder: @escaping Builder = { try TextLineIndex.build($0) }) {
+         builder: @escaping Builder = { try TextLineIndex.navigation($0) }) {
         sourceTextView = textView
         self.currentRevision = revision
         self.builder = builder
@@ -39,6 +41,10 @@ final class LineNumberRuler: NSRulerView {
         reservedThicknessForMarkers = 0
         reservedThicknessForAccessoryView = 0
         textView.postsFrameChangedNotifications = true
+        if let storage = textView.textStorage {
+            NotificationCenter.default.addObserver(self, selector: #selector(storageEdited(_:)),
+                name: NSTextStorage.didProcessEditingNotification, object: storage)
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(geometryChanged(_:)),
                                                name: NSView.frameDidChangeNotification, object: textView)
         if let clip = textView.enclosingScrollView?.contentView {
@@ -57,12 +63,44 @@ final class LineNumberRuler: NSRulerView {
 
     override var isFlipped: Bool { true }
 
+    /// Use TextKit's committed range. A proposed change can be rejected by
+    /// the input method, and a single command can make multiple edits.
+    @objc private func storageEdited(_ note: Notification) {
+        guard let storage = note.object as? NSTextStorage, storage.editedMask.contains(.editedCharacters),
+              storage === sourceTextView?.textStorage else { return }
+        let firstChange = !pendingStorageChanges
+        pendingStorageChanges = true
+        nextIndex = nil
+        let range = storage.editedRange
+        guard firstChange, let index = currentIndex, displayedRevision == currentRevision(),
+              range.location >= 0, range.location <= storage.length, range.length >= 0,
+              range.length <= min(1_024, storage.length - range.location),
+              index.utf16Count + storage.changeInLength == storage.length else { return }
+        let replaced = NSRange(location: range.location, length: range.length - storage.changeInLength)
+        nextIndex = index.editingLine(in: replaced, replacement: storage.mutableString.substring(with: range))
+    }
+
     /// Call for every source revision (including undo, redo and Reload). No stale
     /// index remains available for Go to Line while the replacement is pending.
     func refresh() {
         let revision = currentRevision()
         if displayedRevision == revision, currentIndex != nil { needsDisplay = true; return }
         if pendingRevision == revision { return }
+        if let previous = displayedRevision, previous &+ 1 == revision, pendingStorageChanges,
+           let storage = sourceTextView?.textStorage {
+            // A bounded local rescan also keeps short files stable through
+            // line breaks, paste, and multi-range edits.
+            let updated = nextIndex ?? (storage.length <= 32_768 ? try? TextLineIndex.navigation(storage.string) : nil)
+            if let updated, updated.utf16Count == storage.length {
+                currentIndex = updated
+                displayedRevision = revision
+                nextIndex = nil
+                pendingStorageChanges = false
+                updateWidth(for: updated)
+                needsDisplay = true
+                return
+            }
+        }
         invalidate()
         pendingRevision = revision
         let request = generation
@@ -84,8 +122,7 @@ final class LineNumberRuler: NSRulerView {
                 self.currentIndex = index
                 self.displayedRevision = revision
                 self.lastError = nil
-                let width = (String(index.lineCount) as NSString).size(withAttributes: [.font: self.labelFont]).width + 16
-                self.ruleThickness = max(42, ceil(width))
+                self.updateWidth(for: index)
             case .failure(let error):
                 self.lastError = error
             }
@@ -94,8 +131,16 @@ final class LineNumberRuler: NSRulerView {
         }
     }
 
+    private func updateWidth(for index: TextLineIndex) {
+        let width = (String(index.lineCount) as NSString).size(withAttributes: [.font: labelFont]).width + 16
+        let desired = max(42, ceil(width))
+        if ruleThickness != desired { ruleThickness = desired }
+    }
+
     func invalidate() {
         generation &+= 1
+        pendingStorageChanges = false
+        nextIndex = nil
         indexTask?.cancel()
         indexTask = nil
         pendingRevision = nil
