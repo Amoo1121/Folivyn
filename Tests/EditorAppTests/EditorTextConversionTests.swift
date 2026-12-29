@@ -159,10 +159,11 @@ final class EditorTextConversionTests: XCTestCase {
             let gate = NewlinePlanGate(error: error)
             defer { gate.release(); cleanUp(session) }
             var host: ConversionHost? = ConversionHost()
+            let isEligible: @MainActor () -> Bool = { [weak host] in host != nil }
             var reportedErrors = 0
             let pending = Task {
                 await session.applyNewlineConversion(.lf, actionName: "Convert", planner: gate.planner,
-                    isEligible: { [weak host] in host != nil }, onError: { _ in reportedErrors += 1 })
+                    isEligible: isEligible, onError: { _ in reportedErrors += 1 })
             }
             try await waitUntil { gate.hasStarted }
             host = nil
