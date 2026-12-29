@@ -1,0 +1,117 @@
+import AppKit
+import EditorCore
+import XCTest
+@testable import EditorApp
+
+final class DocumentOperationsTests: XCTestCase {
+    private var folder: URL!
+
+    override func setUpWithError() throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        folder = folder.resolvingSymlinksInPath()
+    }
+
+    override func tearDownWithError() throws { try FileManager.default.removeItem(at: folder) }
+
+    @MainActor
+    private func editedSession() throws -> EditorSession {
+        _ = NSApplication.shared
+        let file = try DocumentFile.save("first", to: folder.appendingPathComponent("source.txt"), encoding: .utf8)
+        let session = EditorSession(file: file)
+        session.undoStack.beginUndoGrouping()
+        session.textView.insertText("draft ", replacementRange: NSRange(location: 0, length: 0))
+        session.undoStack.endUndoGrouping()
+        return session
+    }
+
+    @MainActor
+    func testConfirmedSaveAsToSelfCannotAdoptExternallyChangedBytes() async throws {
+        let session = try editedSession()
+        defer { session.detach() }
+        let source = try XCTUnwrap(session.file)
+        try Data("external".utf8).write(to: source.url, options: .atomic)
+        let request = SaveRequest(url: source.url, encoding: .utf8BOM,
+                                  expectedSnapshot: try DocumentFile.snapshotIfPresent(source.url))
+        XCTAssertThrowsError(try DocumentOperations.save(request, for: session, among: [session])) { error in
+            XCTAssertEqual(error as? DocumentFileError, .externalConflict(source.url))
+        }
+        XCTAssertTrue(session.diskChanged)
+        XCTAssertTrue(session.dirty)
+        XCTAssertEqual(session.saveEncoding, .utf8)
+        XCTAssertEqual(try DocumentFile.read(source.url).text, "external")
+        session.undoStack.undo()
+        XCTAssertEqual(session.textView.string, "first")
+    }
+
+    @MainActor
+    func testCopyAndSaveAsHaveDistinctEffectsOnBaselineAndUndo() async throws {
+        let session = try editedSession()
+        defer { session.detach() }
+        let original = try XCTUnwrap(session.file)
+        let request = SaveRequest(url: folder.appendingPathComponent("copy.txt"), encoding: .utf8BOM,
+                                  expectedSnapshot: nil)
+        let copy = try DocumentOperations.save(request, for: session, among: [session], copy: true)
+        XCTAssertEqual(copy.text, "draft first")
+        XCTAssertEqual(session.file?.url, original.url)
+        XCTAssertEqual(session.saveEncoding, .utf8)
+        XCTAssertTrue(session.dirty)
+        let confirmed = SaveRequest(url: copy.url, encoding: .utf16BigEndianBOM, expectedSnapshot: copy.diskSnapshot)
+        try DocumentOperations.save(confirmed, for: session, among: [session])
+        XCTAssertFalse(session.dirty)
+        XCTAssertEqual(session.file?.url, copy.url)
+        XCTAssertEqual(session.saveEncoding, .utf16BigEndianBOM)
+        session.undoStack.undo()
+        XCTAssertEqual(session.textView.string, "first")
+        XCTAssertTrue(session.dirty)
+        XCTAssertEqual(try DocumentFile.read(original.url).text, "first")
+        XCTAssertEqual(try DocumentFile.read(copy.url).text, "draft first")
+    }
+
+    @MainActor
+    func testOriginalAnotherTabAndCompetingNamesAreProtected() async throws {
+        let session = try editedSession()
+        let other = EditorSession(file: try DocumentFile.save("other", to: folder.appendingPathComponent("other"),
+                                                               encoding: .utf8))
+        defer { session.detach(); other.detach() }
+        let sessions = [session, other]
+        let original = try XCTUnwrap(session.file)
+        let selfCopy = SaveRequest(url: original.url, encoding: .utf8, expectedSnapshot: original.diskSnapshot)
+        XCTAssertThrowsError(try DocumentOperations.save(selfCopy, for: session, among: sessions, copy: true)) {
+            XCTAssertEqual($0 as? DocumentOperationError, .originalDestination)
+        }
+        let file = try XCTUnwrap(other.file)
+        for copy in [false, true] {
+            let request = SaveRequest(url: file.url, encoding: .utf8, expectedSnapshot: file.diskSnapshot)
+            XCTAssertThrowsError(try DocumentOperations.save(request, for: session, among: sessions, copy: copy)) {
+                XCTAssertEqual($0 as? DocumentOperationError, .openDestination(other.name))
+            }
+        }
+        let competing = SaveRequest(url: folder.appendingPathComponent("competing"), encoding: .utf8, expectedSnapshot: nil)
+        try Data("new".utf8).write(to: competing.url)
+        XCTAssertThrowsError(try DocumentOperations.save(competing, for: session, among: sessions))
+        XCTAssertFalse(session.diskChanged)
+        XCTAssertTrue(session.dirty)
+        XCTAssertEqual(try DocumentFile.read(competing.url).text, "new")
+        XCTAssertEqual(try DocumentFile.read(file.url).text, "other")
+        XCTAssertEqual(try DocumentFile.read(original.url).text, "first")
+    }
+
+    @MainActor
+    func testPreviewClosedPendingAndComposingSessionsNeverWrite() async throws {
+        let session = try editedSession()
+        let preview = EditorSession(readOnlyURL: try XCTUnwrap(session.documentURL))
+        defer { session.textView.unmarkText(); session.detach(); preview.detach() }
+        let request = SaveRequest(url: folder.appendingPathComponent("missing"), encoding: .utf8, expectedSnapshot: nil)
+        XCTAssertThrowsError(try DocumentOperations.save(request, for: preview, among: [preview]))
+        XCTAssertThrowsError(try DocumentOperations.save(request, for: session, among: []))
+        session.lineEditPending = true
+        XCTAssertThrowsError(try DocumentOperations.save(request, for: session, among: [session]))
+        session.lineEditPending = false
+        session.textView.setMarkedText("拼音", selectedRange: NSRange(location: 2, length: 0),
+                                       replacementRange: NSRange(location: 0, length: 0))
+        XCTAssertTrue(session.textView.hasMarkedText())
+        XCTAssertThrowsError(try DocumentOperations.save(request, for: session, among: [session]))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: request.url.path))
+    }
+}

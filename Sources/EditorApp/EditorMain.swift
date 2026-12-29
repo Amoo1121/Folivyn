@@ -219,8 +219,15 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
             }
             return true
         }
+        if [#selector(saveDocument), #selector(saveDocumentAs)].contains(item.action) {
+            return current.map(DocumentOperations.isReady) ?? false
+        }
+        if item.action == #selector(reloadDocument) {
+            guard let session = current, session.documentURL != nil else { return false }
+            return session.isReadOnly || DocumentOperations.isReady(session)
+        }
         if current?.isReadOnly == true,
-           [#selector(saveDocument), #selector(saveDocumentAs), #selector(goToLine), #selector(changeLanguage(_:)),
+           [#selector(goToLine), #selector(changeLanguage(_:)),
             #selector(performTextFinderAction(_:)), #selector(indentLines), #selector(unindentLines), #selector(toggleLineComment)].contains(item.action) {
             return false
         }
@@ -474,88 +481,47 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     @objc private func saveDocument() { if let session = current { _ = save(session, saveAs: false) } }
     @objc private func saveDocumentAs() { if let session = current { _ = save(session, saveAs: true) } }
 
-    private func pickSaveLocation(for session: EditorSession, copy: Bool = false,
-                                  encoding: TextFileEncoding? = nil) -> (url: URL, encoding: TextFileEncoding, expectedSnapshot: DiskSnapshot?)? {
-        let panel = NSSavePanel()
-        let destinationDelegate = SaveDestinationPanelDelegate()
-        panel.delegate = destinationDelegate
-        panel.nameFieldStringValue = session.file?.url.lastPathComponent ?? (session.recoveryOriginPath != nil ? session.name : "Untitled.txt")
-        panel.directoryURL = session.file?.url.deletingLastPathComponent()
-        panel.title = copy ? L10n.text(.saveCopyTitle) : L10n.text(.saveTitle)
-        let encodingPicker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 220, height: 28), pullsDown: false)
-        encodingPicker.addItems(withTitles: TextFileEncoding.allCases.map(\.displayName))
-        encodingPicker.selectItem(at: TextFileEncoding.allCases.firstIndex(of: encoding ?? session.saveEncoding) ?? 0)
-        encodingPicker.setAccessibilityLabel(L10n.text(.saveEncoding))
-        let row = NSStackView(views: [NSTextField(labelWithString: L10n.text(.saveEncoding)), encodingPicker])
-        row.orientation = .horizontal
-        row.spacing = 10
-        row.translatesAutoresizingMaskIntoConstraints = false
-        let accessory = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 40))
-        accessory.addSubview(row)
-        NSLayoutConstraint.activate([
-            row.centerXAnchor.constraint(equalTo: accessory.centerXAnchor),
-            row.centerYAnchor.constraint(equalTo: accessory.centerYAnchor),
-            row.leadingAnchor.constraint(greaterThanOrEqualTo: accessory.leadingAnchor, constant: 12),
-            row.trailingAnchor.constraint(lessThanOrEqualTo: accessory.trailingAnchor, constant: -12)
-        ])
-        panel.accessoryView = accessory
-        guard panel.runModal() == .OK, let url = panel.url,
-              TextFileEncoding.allCases.indices.contains(encodingPicker.indexOfSelectedItem) else { return nil }
-        do {
-            let destination = try destinationDelegate.choice(for: url)
-            return (destination.url, TextFileEncoding.allCases[encodingPicker.indexOfSelectedItem], destination.expectedSnapshot)
-        } catch { showError(error); return nil }
-    }
-
-    private func save(_ session: EditorSession, saveAs: Bool, encodingOverride: TextFileEncoding? = nil) -> Bool {
-        guard window.attachedSheet == nil, !session.isReadOnly else { return false }
-        let chosen = saveAs || session.file == nil
-        let url: URL
-        let destinationSnapshot: DiskSnapshot?
-        var encoding = encodingOverride ?? session.saveEncoding
-        if chosen {
-            guard let choice = pickSaveLocation(for: session, encoding: encoding) else { return false }
-            url = choice.url
-            encoding = choice.encoding
-            destinationSnapshot = choice.expectedSnapshot
-        } else {
-            guard let existing = session.file?.url else { return false }
-            url = existing
-            destinationSnapshot = nil
+    private func save(_ session: EditorSession, saveAs: Bool) -> Bool {
+        guard window.attachedSheet == nil, DocumentOperations.isReady(session) else { return false }
+        var showPanel = saveAs || session.file == nil
+        var encoding = session.saveEncoding
+        while true {
+            do {
+                let request: SaveRequest
+                if !showPanel, let file = session.file {
+                    request = SaveRequest(url: file.url, encoding: encoding, expectedSnapshot: file.diskSnapshot)
+                } else {
+                    guard let choice = try DocumentSavePanel.choose(for: session, purpose: .save, encoding: encoding) else {
+                        return false
+                    }
+                    request = choice
+                    encoding = choice.encoding
+                }
+                let saved = try DocumentOperations.save(request, for: session, among: sessions)
+                recentFiles.noteSuccessfulOpen(saved.url)
+                if showPanel { window.makeFirstResponder(session.presentation?.preferredResponder) }
+                return true
+            } catch DocumentFileError.externalConflict {
+                let alert = NSAlert()
+                alert.messageText = L10n.text(.conflictTitle)
+                alert.informativeText = L10n.text(.conflictMessage)
+                alert.addButton(withTitle: L10n.text(.cancel))
+                alert.addButton(withTitle: L10n.text(.saveAs))
+                guard alert.runModal() == .alertSecondButtonReturn else { return false }
+                showPanel = true
+            } catch DocumentOperationError.openDestination(let name) {
+                showMessage(L10n.text(.alreadyOpenTitle), L10n.format(.alreadyOpenMessage, name))
+                return false
+            } catch DocumentOperationError.busy {
+                return false
+            } catch { showError(error); return false }
         }
-        let canonical = url.standardizedFileURL.resolvingSymlinksInPath()
-        if let other = sessions.first(where: { $0 !== session && $0.documentURL == canonical }) {
-            showMessage(L10n.text(.alreadyOpenTitle), L10n.format(.alreadyOpenMessage, other.name))
-            return false
-        }
-        let sameFile = !chosen || canonical == session.file?.url
-        do {
-            let saved = try DocumentFile.save(session.textView.string, to: url,
-                encoding: encoding,
-                expectedSnapshot: sameFile ? session.file?.diskSnapshot : destinationSnapshot)
-            session.acceptSaved(saved)
-            recentFiles.noteSuccessfulOpen(saved.url)
-            if chosen { window.makeFirstResponder(session.presentation?.preferredResponder) }
-            return true
-        } catch DocumentFileError.externalConflict {
-            // A competing Save As destination says nothing about the open source.
-            if sameFile { session.diskChanged = true }
-            refresh()
-            let alert = NSAlert()
-            alert.messageText = L10n.text(.conflictTitle)
-            alert.informativeText = L10n.text(.conflictMessage)
-            alert.addButton(withTitle: L10n.text(.cancel))
-            alert.addButton(withTitle: L10n.text(.saveAs))
-            if alert.runModal() == .alertSecondButtonReturn { return save(session, saveAs: true, encodingOverride: encoding) }
-            return false
-        } catch { showError(error); return false }
     }
 
     @objc private func reloadDocument() {
         guard window.attachedSheet == nil else { return }
         if current?.isReadOnly == true { current?.presentation?.reloadPreview(); return }
-        guard let session = current, let original = session.file else { return }
-        let source = original.url
+        guard let session = current, let original = session.file, DocumentOperations.isReady(session) else { return }
         if session.dirty {
             let alert = NSAlert()
             alert.messageText = L10n.format(.reloadTitle, session.name)
@@ -566,15 +532,13 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
             switch alert.runModal() {
             case .alertSecondButtonReturn: break
             case .alertThirdButtonReturn:
-                guard let copy = pickSaveLocation(for: session, copy: true) else { return }
-                let canonical = copy.url.standardizedFileURL.resolvingSymlinksInPath()
-                guard canonical != source, !sessions.contains(where: { $0 !== session && $0.documentURL == canonical }) else {
+                do {
+                    guard let copy = try DocumentSavePanel.choose(for: session, purpose: .reloadCopy,
+                                                                  encoding: session.saveEncoding) else { return }
+                    try DocumentOperations.save(copy, for: session, among: sessions, copy: true)
+                } catch is DocumentOperationError {
                     showMessage(L10n.text(.copyLocationTitle), L10n.text(.copyLocationMessage))
                     return
-                }
-                do {
-                    _ = try DocumentFile.save(session.textView.string, to: copy.url,
-                        encoding: copy.encoding, expectedSnapshot: copy.expectedSnapshot)
                 } catch { showError(error); return }
             default: return
             }
