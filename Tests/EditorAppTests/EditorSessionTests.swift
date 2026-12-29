@@ -5,6 +5,25 @@ import XCTest
 
 final class EditorSessionTests: XCTestCase {
     @MainActor
+    func testDetachStopsPendingWorkWithoutCallingTheWindow() async throws {
+        _ = NSApplication.shared
+        let session = EditorSession()
+        session.startFileObservation()
+        let observer = try XCTUnwrap(session.fileObservation)
+        session.changed = { XCTFail("A closed tab must not update the window") }
+        session.sourceChanged = { XCTFail("A closed tab must not refresh structured views") }
+        session.recoveryChanged = { XCTFail("A closed tab must not schedule a draft") }
+        session.detach()
+        session.detach()
+        XCTAssertTrue(observer.isStopped)
+        XCTAssertNil(session.fileObservation)
+        XCTAssertNil(session.lineRuler.currentIndex)
+        XCTAssertNil(session.changed)
+        XCTAssertNil(session.sourceChanged)
+        XCTAssertNil(session.recoveryChanged)
+    }
+
+    @MainActor
     func testDiskChecksIgnoreOlderResultsThatFinishAfterNewerChecks() async throws {
         _ = NSApplication.shared
         let directory = try makeTemporaryDirectory()

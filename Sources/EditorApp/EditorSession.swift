@@ -1,0 +1,288 @@
+import AppKit
+import EditorCore
+import EditorUI
+
+@MainActor
+final class EditorSession: NSObject, NSTextViewDelegate {
+    struct DiskChangeCheck: Sendable {
+        let generation: UInt64
+        let file: LoadedTextFile
+    }
+
+    let id: UUID
+    let textView = FolivynTextView(usingTextLayoutManager: true)
+    let scrollView = NSScrollView()
+    let item = NSTabViewItem()
+    let syntax = SyntaxHighlighter()
+    let undoStack = UndoManager()
+    var lineEditPending = false
+    private(set) var lineRuler: LineNumberRuler!
+    private(set) var decorations: EditorDecorations?
+    var languageOverride: SyntaxLanguage? {
+        didSet {
+            syntax.highlight(textView: textView, fileURL: file?.url, override: languageOverride)
+            decorations?.refresh()
+            changed?()
+        }
+    }
+    private(set) var presentation: DocumentPresentation?
+    private(set) var fileObservation: DocumentFileObservation?
+    let readOnlyURL: URL?
+    var isReadOnly: Bool { readOnlyURL != nil }
+    var documentURL: URL? { readOnlyURL ?? file?.url }
+    private(set) var file: LoadedTextFile?
+    var baseline = ""
+    var diskChanged = false
+    var changed: (() -> Void)?
+    var sourceChanged: (() -> Void)?
+    var recoveryChanged: (() -> Void)?
+    private(set) var recoveryOriginPath: String?
+    private(set) var recoveryEncoding: TextFileEncoding?
+    private var recoveredUnsaved = false
+    private(set) var revision: UInt64 = 0
+    private var diskCheckGeneration: UInt64 = 0
+    var dirty: Bool { !isReadOnly && (recoveredUnsaved || !textView.string.utf16.elementsEqual(baseline.utf16)) }
+    var name: String {
+        if let documentURL { return documentURL.lastPathComponent }
+        if recoveredUnsaved { return L10n.format(.recoveredName, recoveryOriginPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? L10n.text(.untitled)) }
+        return L10n.text(.untitled)
+    }
+    var saveEncoding: TextFileEncoding { file?.encoding ?? recoveryEncoding ?? .utf8 }
+
+    init(id: UUID = UUID(), file: LoadedTextFile? = nil, readOnlyURL: URL? = nil) {
+        self.id = id
+        self.readOnlyURL = readOnlyURL
+        super.init()
+        self.file = readOnlyURL == nil ? file : nil
+        baseline = self.file?.text ?? ""
+        textView.isEditable = !isReadOnly
+        textView.isRichText = false
+        textView.importsGraphics = false
+        textView.allowsUndo = !isReadOnly
+        textView.usesFindBar = true
+        textView.isIncrementalSearchingEnabled = true
+        textView.isAutomaticQuoteSubstitutionEnabled = false
+        textView.isAutomaticDashSubstitutionEnabled = false
+        textView.isAutomaticTextReplacementEnabled = false
+        textView.isAutomaticSpellingCorrectionEnabled = false
+        textView.isContinuousSpellCheckingEnabled = false
+        textView.isAutomaticLinkDetectionEnabled = false
+        textView.smartInsertDeleteEnabled = false
+        textView.font = NSFont.monospacedSystemFont(ofSize: 14, weight: .regular)
+        textView.textColor = .textColor
+        textView.backgroundColor = .textBackgroundColor
+        textView.insertionPointColor = .textColor
+        textView.textContainerInset = NSSize(width: 14, height: 14)
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]
+        textView.minSize = NSSize(width: 0, height: 0)
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        textView.textContainer?.widthTracksTextView = true
+        textView.delegate = self
+        for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
+            NotificationCenter.default.addObserver(self, selector: #selector(historyDidChange(_:)),
+                                                   name: name, object: undoStack)
+        }
+        scrollView.hasVerticalScroller = true
+        scrollView.autohidesScrollers = true
+        scrollView.borderType = .noBorder
+        scrollView.documentView = textView
+        scrollView.autoresizingMask = [.width, .height]
+        textView.string = baseline
+        // Assigning the initial string puts the insertion point at EOF while
+        // the scroll view opens at the top. Reload and recovery restore their
+        // own selections independently of this initial position.
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        lineRuler = LineNumberRuler(textView: textView, snapshot: { [weak self] in
+            guard let self else { return ("", 0) }
+            return (self.textView.string, self.revision)
+        })
+        scrollView.verticalRulerView = lineRuler
+        scrollView.hasVerticalRuler = true
+        scrollView.rulersVisible = true
+        lineRuler.onIndexChange = { [weak self] in self?.changed?() }
+        lineRuler.refresh()
+        if !isReadOnly {
+            decorations = EditorDecorations(textView: textView, snapshot: { [weak self] in
+                guard let self else { return ("", 0) }
+                return (self.textView.string, self.revision)
+            }, language: { [weak self] in
+                self?.languageOverride ?? SyntaxLanguage.forFile(self?.file?.url) ?? .plainText
+            })
+        }
+        item.identifier = id
+        presentation = DocumentPresentation(session: self)
+        item.view = presentation?.view
+        sourceChanged = { [weak self] in self?.presentation?.sourceDidChange() }
+        item.label = name
+        syntax.highlight(textView: textView, fileURL: file?.url, override: languageOverride)
+    }
+
+    func textDidChange(_ notification: Notification) {
+        revision &+= 1
+        syntax.highlight(textView: textView, fileURL: file?.url, override: languageOverride)
+        decorations?.refresh()
+        lineRuler.refresh()
+        sourceChanged?()
+        recoveryChanged?()
+        changed?()
+    }
+
+    /// Recovery always creates an independent unsaved document. The origin is
+    /// a display hint, never a file URL or an authority to overwrite that path.
+    convenience init(recovered snapshot: DraftRecoverySnapshot) {
+        self.init(id: snapshot.documentID)
+        recoveryOriginPath = snapshot.originPath
+        recoveryEncoding = snapshot.encodingHint
+        recoveredUnsaved = true
+        textView.string = snapshot.text
+        revision &+= 1
+        let count = snapshot.text.utf16.count
+        let location = min(max(0, snapshot.selection.location), count)
+        textView.setSelectedRange(NSRange(location: location, length: min(max(0, snapshot.selection.length), count - location)))
+        undoStack.removeAllActions()
+        languageOverride = snapshot.originPath.flatMap { SyntaxLanguage.forFile(URL(fileURLWithPath: $0)) }
+        lineRuler.refresh()
+        decorations?.refresh()
+        item.label = name
+    }
+
+    var recoveryContent: DraftRecoveryContent? {
+        guard !isReadOnly, dirty, !textView.hasMarkedText() else { return nil }
+        let selection = textView.selectedRange()
+        return DraftRecoveryContent(text: textView.string, originPath: file?.url.path ?? recoveryOriginPath,
+            encodingHint: saveEncoding, selection: .init(location: selection.location, length: selection.length))
+    }
+
+    /// Every derived view applies one local edit to this sole source buffer.
+    /// A matching revision alone is insufficient: compare exact UTF-16 units too.
+    @discardableResult
+    func replaceSource(in range: NSRange, expected: String, with replacement: String,
+                       revision expectedRevision: UInt64, actionName: String) -> Bool {
+        guard revision == expectedRevision, !textView.hasMarkedText(), textView.isEditable else { return false }
+        let source = textView.string as NSString
+        guard range.location >= 0, range.length >= 0, range.location <= source.length,
+              range.length <= source.length - range.location else { return false }
+        func isScalarBoundary(_ offset: Int) -> Bool {
+            guard offset > 0, offset < source.length else { return true }
+            return !((0xD800...0xDBFF).contains(source.character(at: offset - 1)) &&
+                     (0xDC00...0xDFFF).contains(source.character(at: offset)))
+        }
+        guard isScalarBoundary(range.location), isScalarBoundary(NSMaxRange(range)),
+              source.substring(with: range).utf16.elementsEqual(expected.utf16) else { return false }
+        if expected.utf16.elementsEqual(replacement.utf16) { return true }
+        textView.breakUndoCoalescing()
+        undoStack.beginUndoGrouping()
+        // AppKit registers its inverse edit during shouldChangeText, so the
+        // group must already be open before asking it to approve the mutation.
+        guard textView.shouldChangeText(in: range, replacementString: replacement) else {
+            undoStack.endUndoGrouping()
+            return false
+        }
+        textView.textStorage?.replaceCharacters(in: range, with: replacement)
+        textView.didChangeText()
+        textView.setSelectedRange(NSRange(location: range.location, length: replacement.utf16.count))
+        undoStack.endUndoGrouping()
+        undoStack.setActionName(actionName)
+        textView.breakUndoCoalescing()
+        return true
+    }
+
+    @objc private func historyDidChange(_ notification: Notification) {
+        // Undo/redo can change NSTextView without calling its text-change delegate.
+        textDidChange(notification)
+    }
+
+    func undoManager(for view: NSTextView) -> UndoManager? { undoStack }
+
+    func textViewDidChangeSelection(_ notification: Notification) {
+        presentation?.sourceSelectionDidChange()
+    }
+
+    @discardableResult
+    func goToLine(_ line: Int) -> Bool {
+        guard !isReadOnly, !textView.hasMarkedText(), presentation?.csv?.hasPendingCellEdit != true,
+              lineRuler.displayedRevision == revision,
+              let range = lineRuler.currentIndex?.insertionRange(forLine: line) else { return false }
+        if presentation?.kind == .csv, presentation?.setShowsStructure(false) != true { return false }
+        textView.setSelectedRange(range)
+        textView.scrollRangeToVisible(range)
+        textView.window?.makeFirstResponder(textView)
+        return true
+    }
+
+    func acceptSaved(_ loaded: LoadedTextFile) {
+        guard !isReadOnly else { return }
+        // Invalidate checks started before a save or reload, even when the
+        // resulting bytes happen to match the previous baseline.
+        diskCheckGeneration &+= 1
+        file = loaded
+        baseline = loaded.text
+        recoveredUnsaved = false
+        recoveryOriginPath = nil
+        recoveryEncoding = nil
+        diskChanged = false
+        syntax.highlight(textView: textView, fileURL: loaded.url, override: languageOverride)
+        decorations?.refresh()
+        presentation?.configure()
+        fileObservation?.updateURL()
+        recoveryChanged?()
+        changed?()
+    }
+
+    func startFileObservation() {
+        guard !isReadOnly, fileObservation == nil else { return }
+        fileObservation = DocumentFileObservation(session: self)
+    }
+
+    func stopFileObservation() {
+        fileObservation?.stop()
+        fileObservation = nil
+    }
+
+    /// Called for every removal, including replacement of the empty launch
+    /// tab. Disconnect the window before cancelling work that can call back.
+    func detach() {
+        changed = nil
+        sourceChanged = nil
+        recoveryChanged = nil
+        stopFileObservation()
+        presentation?.cancel()
+        lineRuler.invalidate()
+        decorations?.invalidate()
+        syntax.cancel()
+    }
+
+    func beginDiskChangeCheck() -> DiskChangeCheck? {
+        guard let file else { return nil }
+        diskCheckGeneration &+= 1
+        return DiskChangeCheck(generation: diskCheckGeneration, file: file)
+    }
+
+    func finishDiskChangeCheck(_ check: DiskChangeCheck, result: LoadedTextFile?) {
+        guard check.generation == diskCheckGeneration,
+              file?.url == check.file.url,
+              file?.diskSnapshot == check.file.diskSnapshot else { return }
+        diskChanged = result?.diskSnapshot != check.file.diskSnapshot
+        changed?()
+    }
+
+    func reload(_ loaded: LoadedTextFile) {
+        guard !isReadOnly else { return }
+        let selection = textView.selectedRange()
+        let origin = scrollView.contentView.bounds.origin
+        textView.unmarkText()
+        textView.string = loaded.text
+        revision &+= 1
+        lineRuler.refresh()
+        sourceChanged?()
+        undoStack.removeAllActions()
+        let count = (loaded.text as NSString).length
+        let location = min(selection.location, count)
+        textView.setSelectedRange(NSRange(location: location, length: min(selection.length, count - location)))
+        acceptSaved(loaded)
+        scrollView.contentView.scroll(to: origin)
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+    }
+}
