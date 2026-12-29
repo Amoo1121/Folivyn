@@ -403,7 +403,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
             default: parts.append(index.newlineStyle.rawValue)
             }
         } else if session.lineRuler.lastError != nil { parts.append(L10n.text(.lineIndexUnavailable)) }
-        if session.syntax.isLimited { parts.append(L10n.text(.largeText)) }
+        if session.syntax.isLimited { parts.append(L10n.text(session.syntax.isDense ? .denseSyntax : .largeText)) }
         if session.usesLongLineLayout { parts.append(L10n.text(.longLineLayout)) }
         if dirty { parts.append(L10n.text(.unsaved)) }
         if session.reloadRequest != nil { parts.append(L10n.text(.reloading)) }

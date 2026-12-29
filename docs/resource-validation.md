@@ -163,3 +163,25 @@ and the clean tab. The 10 MiB single line opened in a second tab with
 Save disabled and 204,800 bytes displayed. Tests also exercise the ruler
 at both ends of a wide line, the final empty line, multi-range edits,
 line joins and a reload above the editing limit.
+
+## Dense syntax
+
+The opt-in `testDenseColoring` resets a native text view and applies
+precomputed, alternating number and punctuation spans. It deliberately
+raises the scanner cap in the test so the baseline remains reproducible.
+Thirty Release trials on the same machine included text assignment and
+foreground attributes, excluding scanning, visible layout and compositor
+work. Times are in milliseconds.
+
+| Spans | P50 | P95 | Max |
+| ---: | ---: | ---: | ---: |
+| 4,000 | 1.760 | 2.003 | 15.523 |
+| 8,000 | 3.625 | 3.683 | 3.737 |
+| 16,000 | 7.229 | 7.346 | 7.386 |
+| 32,000 | 14.260 | 15.434 | 16.151 |
+| 100,000 | 29.382 | 30.017 | 30.081 |
+
+The production cap is 16,000 spans to leave time for layout and other UI
+work. The scanner stops on the first excess span. The source remains
+plain and a current tab reports the limit. A new edit can re-enable
+coloring. The same budget applies to the app and preview extension.

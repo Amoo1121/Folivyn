@@ -4,9 +4,10 @@
 struct SourceScanner {
     typealias Unit = Unicode.Scalar
     let units: [UInt16]
+    let limit: Int
     var offset = 0
     var tokens: [SyntaxToken] = []
-    var atEnd: Bool { offset >= units.count }
+    var atEnd: Bool { offset >= units.count || tokens.count > limit }
 
     func unit(_ index: Int) -> Unit {
         guard units.indices.contains(index) else { return "\0" }

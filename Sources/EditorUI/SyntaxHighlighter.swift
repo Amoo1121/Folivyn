@@ -8,14 +8,17 @@ public final class SyntaxHighlighter {
     public init() {}
     public nonisolated static let maximumUTF8Bytes = 200 * 1024
     public nonisolated static let maximumLineCount = 20_000
+    public nonisolated static let maximumSpans = 16_000
     public nonisolated static var highlightingLimitDescription: String {
-        L10n.format(.highlightingLimit, maximumUTF8Bytes / 1024, maximumLineCount)
+        L10n.format(.highlightingLimit, maximumUTF8Bytes / 1024, maximumLineCount, maximumSpans)
     }
 
     private var pendingTask: Task<Void, Never>?
     private var revision: UInt64 = 0
     /// Shared with the status bar so it describes the same limit decision as coloring.
     public private(set) var isLimited = false
+    public private(set) var isDense = false
+    public var onSpanLimit: (() -> Void)?
 
     public nonisolated static func languageName(for fileURL: URL?, override languageOverride: SyntaxLanguage? = nil) -> String {
         (languageOverride ?? SyntaxLanguage.forFile(fileURL) ?? .plainText).displayName
@@ -32,6 +35,7 @@ public final class SyntaxHighlighter {
 
         // Do not interfere with a Chinese/Japanese/etc. input composition.
         guard !textView.hasMarkedText(), let storage = textView.textStorage else { return }
+        isDense = false
         // UTF-8 needs at least as many bytes as UTF-16 code units. Reject an
         // obviously oversized buffer without scanning or copying all its text.
         guard storage.length <= Self.maximumUTF8Bytes else {
@@ -72,7 +76,14 @@ public final class SyntaxHighlighter {
                   self.revision == requestedRevision,
                   !textView.hasMarkedText(),
                   textView.string.utf16.elementsEqual(snapshot.utf16) else { return }
-            self.apply(tokens, to: textView)
+            if tokens.count > Self.maximumSpans {
+                self.isLimited = true
+                self.isDense = true
+                self.clearColors(in: textView)
+                self.onSpanLimit?()
+            } else {
+                self.apply(tokens, to: textView)
+            }
         }
     }
 
@@ -117,7 +128,8 @@ public final class SyntaxHighlighter {
         }
     }
 
-    private func apply(_ tokens: [SyntaxToken], to textView: NSTextView) {
+    /// Internal to allow isolating attribute costs in the opt-in benchmark.
+    func apply(_ tokens: [SyntaxToken], to textView: NSTextView) {
         guard let storage = textView.textStorage else { return }
         // Attribute-only edits do not call didChangeText or register undo actions.
         // Keep all other attributes, selected ranges and marked text unchanged.
@@ -253,12 +265,13 @@ struct SyntaxToken: Sendable, Equatable {
 /// A bounded, linear scanner rather than a regular-expression grammar.
 /// Tokens use UTF-16 offsets to match NSTextStorage, including emoji/surrogates.
 enum SyntaxScanner {
-    static func tokens(in text: String, language: SyntaxLanguage) -> [SyntaxToken] {
+    static func tokens(in text: String, language: SyntaxLanguage,
+                       limit: Int = SyntaxHighlighter.maximumSpans) -> [SyntaxToken] {
         guard !Task.isCancelled else { return [] }
         let units = Array(text.utf16)
         switch language {
         case .yaml, .toml, .sql:
-            var scanner = SourceScanner(units: units)
+            var scanner = SourceScanner(units: units, limit: limit)
             return scanner.configurationTokens(for: language)
         default: break
         }
@@ -271,8 +284,10 @@ enum SyntaxScanner {
             result.append(SyntaxToken(start: start, length: end - start, kind: kind))
         }
 
-        while index < count {
-            if index & 1023 == 0, Task.isCancelled { return [] }
+        // One extra span marks the whole result as over budget. Do not
+        // publish partial colors that suggest the rest is a different kind.
+        while index < count && result.count <= limit {
+            if Task.isCancelled { return [] }
             let start = index
             let unit = units[index]
 

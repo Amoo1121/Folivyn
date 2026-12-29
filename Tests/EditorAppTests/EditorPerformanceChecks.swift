@@ -1,6 +1,7 @@
 #if FOLIVYN_BENCHMARKS
 import AppKit
 import EditorCore
+@testable import EditorUI
 import XCTest
 @testable import EditorApp
 
@@ -97,6 +98,25 @@ final class EditorPerformanceChecks: XCTestCase {
             report(name + "-prepare", prepare)
             report(name + "-ready", ready)
             report(name + "-offscreen", painted)
+        }
+    }
+
+    func testDenseColoring() async throws {
+        _ = NSApplication.shared
+        let view = NSTextView(usingTextLayoutManager: true)
+        view.isRichText = false
+        view.font = .monospacedSystemFont(ofSize: 14, weight: .regular)
+        let syntax = SyntaxHighlighter()
+        defer { syntax.cancel() }
+        for count in [4_000, 8_000, 16_000, 32_000, 100_000] {
+            let line = String(repeating: "0,", count: 50) + "\n"
+            let text = String(repeating: line, count: count / 50)
+            let tokens = SyntaxScanner.tokens(in: text, language: .json, limit: count)
+            XCTAssertEqual(tokens.count, count)
+            sample("color-\(count)", count: 30) { _ in
+                view.string = text
+                syntax.apply(tokens, to: view)
+            }
         }
     }
 

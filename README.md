@@ -59,7 +59,7 @@ English is the default language. Simplified Chinese is included. The interface f
 ### Supported files
 
 - Text files up to **10 MiB**, encoded as UTF-8 (with or without BOM) or UTF-16 LE/BE with BOM.
-- Basic syntax highlighting up to **200 KiB** and **20,000 lines**. Larger editable documents use plain text.
+- Basic syntax highlighting up to **200 KiB**, **20,000 lines**, and **16,000 colored spans**. Above any limit the source stays editable in plain text within the file and paragraph limits below.
 - A paragraph over **204,800 UTF-16 units** switches its tab to horizontal scrolling until closed. Over **2,097,152 units**, files open in read-only preview and edits that would create such a paragraph are refused. An older recovery draft above that limit can be exported in full.
 - CSV/TSV table views support **5 MiB** of decoded UTF-8 text, **100,000 records**, **256 columns**, and **250,000 fields**. Each cell is text; formulas are not executed and numbers are not inferred. Missing fields must be added in Source.
 - JSON trees support **1 MiB** of decoded UTF-8 text, **128 nested containers**, and **100,000 values**. Trees are read-only; edit the source to change JSON. Invalid or over-budget structures keep their source editable. JSONC remains source-only.

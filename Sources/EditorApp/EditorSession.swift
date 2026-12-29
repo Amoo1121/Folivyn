@@ -131,6 +131,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         item.view = presentation?.view
         sourceChanged = { [weak self] in self?.presentation?.sourceDidChange() }
         item.label = name
+        syntax.onSpanLimit = { [weak self] in self?.changed?() }
         syntax.highlight(textView: textView, fileURL: file?.url, override: languageOverride)
     }
 
@@ -300,6 +301,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         presentation?.cancel()
         lineRuler.invalidate()
         decorations?.invalidate()
+        syntax.onSpanLimit = nil
         syntax.cancel()
     }
 

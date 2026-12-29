@@ -69,7 +69,8 @@
 "dialog.error.title" = "操作未完成";
 "action.ok" = "好";
 "syntax.plain_text" = "纯文本";
-"syntax.limit" = "超过 %ld KiB 或 %ld 行时使用纯文本";
+"syntax.limit" = "超过 %ld KiB、%ld 行或 %ld 个语法标记时使用纯文本";
+"status.dense_syntax" = "语法标记过多 · 纯文本模式";
 
 "view.source" = "源码";
 "view.table" = "表格";

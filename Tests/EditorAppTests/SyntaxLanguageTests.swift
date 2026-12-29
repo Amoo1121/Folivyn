@@ -1,8 +1,68 @@
 import AppKit
-import EditorUI
+@testable import EditorUI
 import XCTest
 
 final class SyntaxLanguageTests: XCTestCase {
+    func testScannerRetainsOnlyOneExtraSpanForDetectingOverflow() {
+        for (language, unit) in [(SyntaxLanguage.json, "0,"), (.python, "1 "),
+                                 (.yaml, "1,"), (.toml, "1,"), (.sql, "1,")] {
+            let exact = String(repeating: unit, count: SyntaxHighlighter.maximumSpans)
+            let overflow = exact + exact
+            XCTAssertEqual(SyntaxScanner.tokens(in: exact, language: language).count,
+                           SyntaxHighlighter.maximumSpans, language.rawValue)
+            XCTAssertEqual(SyntaxScanner.tokens(in: overflow, language: language).count,
+                           SyntaxHighlighter.maximumSpans + 1, language.rawValue)
+        }
+    }
+
+    @MainActor
+    func testSpanLimitLeavesNoPartialColorOrUndoAndReenablesAfterEditing() async throws {
+        _ = NSApplication.shared
+        let highlighter = SyntaxHighlighter()
+        let view = NSTextView(usingTextLayoutManager: true)
+        view.allowsUndo = true
+        let source = String(repeating: "0,", count: SyntaxHighlighter.maximumSpans + 1)
+        view.string = source
+        let selection = NSRange(location: 2, length: 2)
+        view.setSelectedRange(selection)
+        view.textStorage?.addAttribute(.foregroundColor, value: NSColor.systemRed, range: selection)
+        var warnings = 0
+        highlighter.onSpanLimit = { warnings += 1 }
+        defer { highlighter.cancel() }
+        highlighter.highlight(textView: view, fileURL: nil, override: .json)
+        try await waitUntil { highlighter.isDense }
+        XCTAssertTrue(highlighter.isLimited)
+        XCTAssertEqual(warnings, 1)
+        XCTAssertEqual(view.string, source)
+        XCTAssertEqual(view.selectedRange(), selection)
+        XCTAssertEqual(color(in: view, at: 0), .textColor)
+        XCTAssertEqual(color(in: view, at: 2), .textColor)
+        XCTAssertEqual(color(in: view, at: source.utf16.count - 2), .textColor)
+        XCTAssertFalse(view.undoManager?.canUndo ?? false)
+        view.string = "true"
+        highlighter.highlight(textView: view, fileURL: nil, override: .json)
+        try await waitUntil { self.color(in: view, at: 0) == .systemPurple }
+        XCTAssertFalse(highlighter.isDense)
+        XCTAssertFalse(highlighter.isLimited)
+        XCTAssertEqual(warnings, 1)
+    }
+
+    @MainActor
+    func testStaleDenseResultCannotDisableNewerSmallDocumentOrOverride() async throws {
+        _ = NSApplication.shared
+        let highlighter = SyntaxHighlighter()
+        let view = NSTextView(usingTextLayoutManager: true)
+        defer { highlighter.cancel() }
+        view.string = String(repeating: "1,", count: SyntaxHighlighter.maximumSpans + 1)
+        highlighter.onSpanLimit = { XCTFail("Stale density warning") }
+        highlighter.highlight(textView: view, fileURL: nil, override: .yaml)
+        view.string = "SELECT items"
+        highlighter.highlight(textView: view, fileURL: nil, override: .sql)
+        try await waitUntil { self.color(in: view, at: 0) == .systemPurple }
+        XCTAssertFalse(highlighter.isLimited)
+        XCTAssertFalse(highlighter.isDense)
+    }
+
     @MainActor
     func testPlainFallbackLeavesCleanStorageAloneAndStillClearsStrayColors() throws {
         _ = NSApplication.shared
