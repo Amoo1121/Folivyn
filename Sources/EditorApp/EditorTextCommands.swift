@@ -9,7 +9,7 @@ extension EditorSession {
         case .python, .shell, .yaml, .toml: return "#"
         case .sql: return "--"
         case .java, .javascript, .typescript, .jsonWithComments, .swift, .c, .cpp, .go, .rust: return "//"
-        case .plainText, .json: return nil
+        case .plainText, .json, .markdown, .html, .xml, .css: return nil
         }
     }
 

@@ -10,7 +10,7 @@ Folivyn is a personal project that is actively being improved. Feedback, bug rep
 
 - **Multiple tabs.** Keep files open together, with separate undo histories, selections, and scroll positions.
 - **Reload from disk.** Pick up changes made by other tools. If you have unsaved edits, cancel, discard them, or save a copy before reloading.
-- **Local syntax highlighting.** Read Python, Java, JavaScript, TypeScript, Swift, C/C++, Go, Rust, shell scripts, JSON, JSONC, YAML, TOML, and SQL with basic syntax colors. Other text formats open normally.
+- **Local syntax highlighting.** Read Python, Java, JavaScript, TypeScript, Swift, C/C++, Go, Rust, shell scripts, JSON, JSONC, YAML, TOML, SQL, Markdown, HTML, XML, and CSS with basic syntax colors. Other text formats open normally.
 - **Everyday code editing.** Logical line numbers, jump to line, per-tab language selection, multiline indentation, line-comment toggling, current-line shading, and bounded bracket hints.
 - **Find and replace.** Use the native find bar for literal search, next/previous matches, and replacement within the current tab.
 - **Finder Quick Look.** The bundled extension provides a read-only, syntax-colored source preview. Python, JSON, Swift, Go, and Rust have been verified through Finder's Space key; provider selection for other types depends on macOS and installed apps.
@@ -59,7 +59,7 @@ English is the default language. Simplified Chinese is included. The interface f
 ### Supported files
 
 - Text files up to **10 MiB**, encoded as UTF-8 (with or without BOM) or UTF-16 LE/BE with BOM.
-- Basic syntax highlighting up to **200 KiB**, **20,000 lines**, and **16,000 colored spans**. Above any limit the source stays editable in plain text within the file and paragraph limits below.
+- Basic syntax highlighting up to **200 KiB**, **20,000 lines**, and **16,000 colored spans**. Above any limit the source stays editable in plain text within the file and paragraph limits. Markup opens as source. The editor never runs scripts or loads linked resources.
 - A paragraph over **204,800 UTF-16 units** switches its tab to horizontal scrolling until closed. Over **2,097,152 units**, files open in read-only preview and edits that would create such a paragraph are refused. An older recovery draft above that limit can be exported in full.
 - CSV/TSV table views support **5 MiB** of decoded UTF-8 text, **100,000 records**, **256 columns**, and **250,000 fields**. Each cell is text; formulas are not executed and numbers are not inferred. Missing fields must be added in Source.
 - JSON trees support **1 MiB** of decoded UTF-8 text, **128 nested containers**, and **100,000 values**. Trees are read-only; edit the source to change JSON. Invalid or over-budget structures keep their source editable. JSONC remains source-only.

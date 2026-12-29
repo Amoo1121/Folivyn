@@ -210,9 +210,56 @@ final class ExpandedSyntaxTests: XCTestCase {
     }
 
     @MainActor
+    func testMarkdownPreservesCodeFencesAndUsesSourceOnlyLinks() async throws {
+        let md = "# Folivyn 🦊\r\n> quote\n- [local](docs/sample(a).md)\n" +
+            "1. \u{60}\u{60}one \u{60} tick\u{60}\u{60}\n~~~swift\n# code\n~~\n# still code\r~~~\r" +
+            "## Heading\n<!-- inline\ncomment --> and \\[literal\\](plain)\n#no-heading"
+        try await assertHighlights(md, language: .markdown, expected: [
+            ("# Folivyn 🦊", .systemPurple), (">", .secondaryLabelColor), ("quote", .textColor),
+            ("-", .systemOrange), ("docs/sample(a).md", .systemTeal),
+            ("1.", .systemOrange), ("one \u{60} tick", .systemGreen),
+            ("~~~swift", .systemGreen), ("# code", .systemGreen), ("# still code", .systemGreen),
+            ("## Heading", .systemPurple), ("<!-- inline\ncomment -->", .secondaryLabelColor),
+            ("plain", .textColor), ("#no-heading", .textColor)
+        ])
+    }
+
+    @MainActor
+    func testHTMLAndXMLColorSourceWithoutTreatingEmbeddedTextAsTags() async throws {
+        let html = "<!doctype html>\n<!-- <ignored> -->\n<main data-id='中文 🦊 >' hidden>" +
+            "Hi &amp; 3 < 4</main><script>var title = '<inside>';</ScRiPt><footer id=tail />"
+        try await assertHighlights(html, language: .html, expected: [
+            ("<!doctype html>", .systemPurple), ("<ignored>", .secondaryLabelColor),
+            ("main", .systemPurple), ("data-id", .systemTeal), ("'中文 🦊 >'", .systemGreen),
+            ("hidden", .systemTeal), ("Hi", .textColor), ("&amp;", .systemOrange),
+            ("<inside>", .textColor), ("ScRiPt", .systemPurple), ("footer", .systemPurple), ("tail", .systemGreen)
+        ])
+        let xml = "<?xml version='1.0'?>\r\n<ns:根 ns:data=\"a > 🦊\">\n<![CDATA[<child/>]]>&#42;</ns:根>"
+        try await assertHighlights(xml, language: .xml, expected: [
+            ("<?xml version='1.0'?>", .systemPurple), ("ns:根", .systemPurple), ("ns:data", .systemTeal),
+            ("\"a > 🦊\"", .systemGreen), ("<![CDATA[<child/>]]>", .systemGreen), ("&#42;", .systemOrange)
+        ])
+    }
+
+    @MainActor
+    func testCSSUsesDeclarationContextForIdentifiersAndColors() async throws {
+        let css = "/* heading */\n@media (min-width: 480px) {\n" +
+            ".card, #panel { color: #ffaa00; --gap: 1.5rem; margin: var(--gap) !important;\n" +
+            "  content: 'not /* a comment */ 🦊'; opacity: .75; }\n}"
+        try await assertHighlights(css, language: .css, expected: [
+            ("/* heading */", .secondaryLabelColor), ("@media", .systemPurple), ("480px", .systemBlue),
+            (".card", .systemOrange), ("#panel", .systemOrange), ("color", .systemTeal),
+            ("#ffaa00", .systemBlue), ("--gap", .systemOrange), ("1.5rem", .systemBlue),
+            ("var", .systemPurple), ("!important", .systemPurple), ("'not /* a comment */ 🦊'", .systemGreen),
+            ("opacity", .systemTeal), (".75", .systemBlue)
+        ])
+    }
+
+    @MainActor
     func testNewLanguageRequestsPreserveActiveMarkedTextAndCancelQueuedColors() async throws {
         _ = NSApplication.shared
-        for language in [SyntaxLanguage.swift, .c, .cpp, .go, .rust, .yaml, .toml, .sql] {
+        for language in [SyntaxLanguage.swift, .c, .cpp, .go, .rust, .yaml, .toml, .sql,
+                         .markdown, .html, .xml, .css] {
             let view = NSTextView(usingTextLayoutManager: true)
             view.string = "return \"value\""
             let highlighter = SyntaxHighlighter()

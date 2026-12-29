@@ -5,7 +5,8 @@ import XCTest
 final class SyntaxLanguageTests: XCTestCase {
     func testScannerRetainsOnlyOneExtraSpanForDetectingOverflow() {
         for (language, unit) in [(SyntaxLanguage.json, "0,"), (.python, "1 "),
-                                 (.yaml, "1,"), (.toml, "1,"), (.sql, "1,")] {
+                                 (.yaml, "1,"), (.toml, "1,"), (.sql, "1,"),
+                                 (.xml, "<a/>"), (.html, "<a>"), (.css, ".a "), (.markdown, "# hi\n")] {
             let exact = String(repeating: unit, count: SyntaxHighlighter.maximumSpans)
             let overflow = exact + exact
             XCTAssertEqual(SyntaxScanner.tokens(in: exact, language: language).count,
@@ -125,7 +126,9 @@ final class SyntaxLanguageTests: XCTestCase {
             ("a.c", .c), ("a.h", .c), ("a.C", .cpp), ("a.cpp", .cpp),
             ("a.cc", .cpp), ("a.cxx", .cpp), ("a.hpp", .cpp), ("a.ipp", .cpp),
             ("a.go", .go), ("a.rs", .rust), ("app.YML", .yaml),
-            ("stack.yaml", .yaml), ("config.toml", .toml), ("query.SQL", .sql)
+            ("stack.yaml", .yaml), ("config.toml", .toml), ("query.SQL", .sql),
+            ("README.md", .markdown), ("notes.markdown", .markdown), ("test.HTML", .html),
+            ("site.htm", .html), ("app.xml", .xml), ("icon.svg", .xml), ("theme.css", .css)
         ]
         for (name, language) in cases {
             let url = URL(fileURLWithPath: "/fixtures/" + name)

@@ -151,6 +151,7 @@ public enum SyntaxLanguage: String, CaseIterable, Sendable {
     case plainText, json, jsonWithComments, python, java, javascript, typescript, shell
     case swift, c, cpp, go, rust
     case yaml, toml, sql
+    case markdown, html, xml, css
 
     public static func forFile(_ url: URL?) -> Self? {
         guard let url else { return nil }
@@ -172,6 +173,10 @@ public enum SyntaxLanguage: String, CaseIterable, Sendable {
         case "yaml", "yml": return .yaml
         case "toml": return .toml
         case "sql": return .sql
+        case "markdown", "md", "mdown", "mkd": return .markdown
+        case "htm", "html": return .html
+        case "xml", "xsl", "xslt", "xsd", "svg", "xhtml", "plist": return .xml
+        case "css": return .css
         default:
             if [".bashrc", ".zshrc", ".bash_profile", ".zprofile", ".profile"].contains(url.lastPathComponent) {
                 return .shell
@@ -198,6 +203,10 @@ public enum SyntaxLanguage: String, CaseIterable, Sendable {
         case .yaml: return "YAML"
         case .toml: return "TOML"
         case .sql: return "SQL"
+        case .markdown: return "Markdown"
+        case .html: return "HTML"
+        case .xml: return "XML"
+        case .css: return "CSS"
         }
     }
 
@@ -211,7 +220,7 @@ public enum SyntaxLanguage: String, CaseIterable, Sendable {
 
     var keywords: Set<String> {
         switch self {
-        case .plainText, .yaml, .toml, .sql: return []
+        case .plainText, .yaml, .toml, .sql, .markdown, .html, .xml, .css: return []
         case .json, .jsonWithComments: return KeywordSets.json
         case .python: return KeywordSets.python
         case .java: return KeywordSets.java
@@ -273,6 +282,9 @@ enum SyntaxScanner {
         case .yaml, .toml, .sql:
             var scanner = SourceScanner(units: units, limit: limit)
             return scanner.configurationTokens(for: language)
+        case .html, .xml, .markdown, .css:
+            var scanner = SourceScanner(units: units, limit: limit)
+            return scanner.markupTokens(for: language)
         default: break
         }
         let count = units.count

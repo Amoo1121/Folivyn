@@ -69,7 +69,7 @@ final class EditorDecorations: NSObject {
         switch chosenLanguage {
         case .plainText: policy = .literal
         case .json: policy = .json
-        case .yaml, .toml, .sql: return
+        case .yaml, .toml, .sql, .markdown, .html, .xml, .css: return
         default: policy = .conservativeCode
         }
         let (source, revision) = snapshot()

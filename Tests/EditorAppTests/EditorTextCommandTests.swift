@@ -48,6 +48,10 @@ final class EditorTextCommandTests: XCTestCase {
         }
         session.languageOverride = .sql
         XCTAssertEqual(session.lineCommentPrefix, "--")
+        for language in [SyntaxLanguage.markdown, .html, .xml, .css] {
+            session.languageOverride = language
+            XCTAssertNil(session.lineCommentPrefix)
+        }
         for language in [SyntaxLanguage.swift, .c, .cpp, .go, .rust] {
             session.languageOverride = language
             XCTAssertEqual(session.lineCommentPrefix, "//")

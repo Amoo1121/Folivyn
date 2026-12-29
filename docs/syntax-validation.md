@@ -1,5 +1,30 @@
 # Basic syntax coloring validation
 
+## Configuration, SQL and markup, 2026-12-30
+
+The editor and preview share independent, bounded source scanners for YAML,
+TOML, SQL, Markdown, HTML, XML and CSS. They only produce color ranges. They
+do not render web pages, resolve external resources or evaluate scripts.
+Markdown code fences and HTML script/style bodies are opaque. Dialect-specific
+SQL quoting, extended Markdown, YAML schemas and mixed-language parsing are
+outside the scope of this basic coloring.
+
+- 48 focused tests passed. These include exact color ranges, incomplete tags
+  and quotes, a 180,000-character fence, cancellation, and 60 deterministic
+  mixed Unicode and newline samples per language. Spans must be ordered,
+  non-overlapping, inside the source and outside surrogate pairs at both ends.
+- On macOS 26.5.1, an English Release run with network access denied opened
+  all seven `syntax.*` files from `scripts/create-validation-fixtures.py`
+  together. Each tab picked the expected language. YAML anchors, block text,
+  CSS properties, Markdown links and code fences were visually checked.
+  The line-comment shortcut applied `#` in YAML and `--` in SQL. Each Undo
+  cleared the corresponding dirty indicator. All seven files compared
+  byte-for-byte equal to the original fixtures after quitting.
+- Above 200 KiB UTF-8, 20,000 lines or 16,000 colored spans, coloring yields to
+  plain text. Checks in the main app do not establish Finder provider selection.
+
+## Earlier C-family, Swift, Go and Rust checks
+
 2026-11-04, Apple M4 / macOS 26.5.1. The language expansion is committed as
 `1384198`; conservative raw-string bracket refusal follows in `2e419f6`.
 
@@ -81,7 +106,6 @@ Language rules were checked against the [Swift lexical reference](https://docs.s
 Implementations and test fixtures were written independently; no source examples
 or editor grammars were copied. This review does not prove worldwide originality.
 
-YAML, TOML, XML/HTML/CSS, Markdown and SQL coloring remain candidate work.
 First-use extension offline behavior, other installed preview providers,
 remaining IME/accessibility checks, performance targets, minimum macOS and
 distribution gates remain separate from these coloring results.
