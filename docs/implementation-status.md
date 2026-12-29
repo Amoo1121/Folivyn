@@ -9,7 +9,18 @@ Finder's Space preview, fix defects, and continue implementing the design in
 small GitHub commits. The earlier native acceptance covered the existing P0
 text editor. It did not establish that Finder Quick Look or full V1 was complete.
 
+## Progress — 2026-12-30
+
+- G01: descriptor checks now reject files replaced by FIFOs or directories
+  before opening. The 286-test suite passed normally and offline. See the
+  [file replacement tests](save-destination-validation.md#automated-checks).
+
 ## Progress — 2026-11-04
+
+- E06: native composition cancellation, third-candidate selection, switching
+  tabs during marked text and mixed Arabic/Chinese/emoji edits were exercised
+  with Rime. The [input checks](input-boundaries-validation.md) include the
+  exact saved bytes and remaining candidate placement and accessibility gaps.
 
 - F01: Swift, Go and Rust now have native Finder Space evidence. Go/Rust fallback
   type declarations preserve source preview eligibility; final local previews
