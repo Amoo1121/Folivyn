@@ -101,14 +101,22 @@ JSON 默认并排显示源码与树。选择节点可定位原始 token，选择
 
 ## 开发
 
-运行文件处理、编辑会话与本地化测试：
+使用 Xcode 运行编辑器、文件处理和 Quick Look 测试。
 
 ```sh
 env DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-  swift test --scratch-path build/TestBuild
+  swift test --scratch-path build/TestBuild --disable-automatic-resolution
 ```
 
-代码分为 `EditorApp`（AppKit 界面）、`EditorUI`（共享着色与界面字符串）和 `EditorCore`（文件访问与文本模型）。本地化字符串位于各 target 的 `Resources/en.lproj` 与 `Resources/zh-Hans.lproj` 目录。
+完整的本地检查依赖 Xcode 和 `sandbox-exec`。脚本会重新生成 `build/Folivyn.app`，请先退出正在运行的这个版本。
+
+```sh
+./scripts/verify-local.sh
+```
+
+脚本会运行 Debug 和 Release 测试，在禁网环境中分别用英文和简体中文重跑 Release 测试，并检查并发警告、签名、随包资源、链接库和体积。自动测试直接调用预览控制器。请先启动一次新构建的应用，再到 Finder 中按空格查看实际使用的预览提供方。
+
+`EditorApp` 负责 AppKit 界面，`EditorUI` 共享语法着色和翻译，`EditorCore` 负责文件和文本模型，`QuickLookController` 供测试直接验证扩展代码。设计取舍见[架构复核](docs/architecture-review.md)。
 
 已验证的文件处理与编辑流程、禁网检查及验证边界见[原生验收记录](docs/native-validation.md)。
 CSV/JSON 编辑、导航和剩余验证项见[结构视图验证记录](docs/structured-views-validation.md)。

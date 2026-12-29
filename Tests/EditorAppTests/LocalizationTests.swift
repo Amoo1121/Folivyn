@@ -65,6 +65,10 @@ final class LocalizationTests: XCTestCase {
     }
 
     func testEnglishFallbackAndSimplifiedChineseAreReadFromTheResourceBundle() {
+        if let expected = ProcessInfo.processInfo.environment["FOLIVYN_TEST_LANGUAGE"] {
+            XCTAssertEqual(L10n.text(.untitled), L10n.text(.untitled, language: expected),
+                           "The full-suite locale override must reach the application bundle")
+        }
         XCTAssertEqual(L10n.text(.plainText, language: "en"), "Plain text")
         XCTAssertEqual(L10n.text(.plainText, language: "zh-Hans"), "纯文本")
         XCTAssertEqual(L10n.text(.plainText, language: "fr"), "Plain text")

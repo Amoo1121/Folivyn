@@ -121,14 +121,22 @@ recovery is not a substitute for Save or a guarantee against storage failure.
 
 ## Development
 
-Run the file-handling, editing-session, and localization tests:
+Run the editor, file-handling and Quick Look tests with Xcode.
 
 ```sh
 env DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
-  swift test --scratch-path build/TestBuild
+  swift test --scratch-path build/TestBuild --disable-automatic-resolution
 ```
 
-The code is organized into `EditorApp` (AppKit interface), `EditorUI` (shared highlighting and interface strings), and `EditorCore` (file access and text models). Localized strings live in each target's `Resources/en.lproj` and `Resources/zh-Hans.lproj` directories.
+For the full local check, quit any running copy of `build/Folivyn.app` first. The script rebuilds that bundle. It requires Xcode and `sandbox-exec`.
+
+```sh
+./scripts/verify-local.sh
+```
+
+This runs Debug and Release, repeats the Release tests with networking denied in English and Simplified Chinese, and checks concurrency warnings, signing, bundled resources, linked libraries and size. Launch the rebuilt app once before testing Space in Finder. The automated tests exercise the preview controller directly. Finder chooses which provider handles each file.
+
+`EditorApp` owns the AppKit interface. `EditorUI` provides shared highlighting and translations. `EditorCore` handles files and text models. `QuickLookController` lets the tests exercise the extension source. See the [architecture review](docs/architecture-review.md) for design decisions and their trade-offs.
 
 See the [native acceptance record](docs/native-validation.md) for tested file-handling and editing flows, offline checks, and verification limits.
 The [structured-view validation record](docs/structured-views-validation.md) covers CSV/JSON edits, navigation, and their remaining acceptance work.
