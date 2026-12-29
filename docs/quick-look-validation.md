@@ -1,6 +1,27 @@
 # Finder Quick Look validation
 
-## Native retest on 2026-12-30
+## Local installation and Finder routing, 2026-12-30
+
+The local build with source at `420012e` was retested after registration.
+With Folivyn closed, Space in Finder displayed the Folivyn read-only
+header and UTF-8 content for Python, JSON, Swift, Go, Rust, C++, Java,
+Shell, Markdown, YAML, TOML and TSV. The JSON showed Chinese text and
+emoji. The 10 MiB Python input identified the 200 KiB or 2,000-line
+partial preview. Plain text, CSV, HTML, XML and SQL did not show the
+Folivyn header. TypeScript requires care because .ts can be a video
+container on this Mac. An editor for a file and the provider for Space
+are independent choices.
+
+After installing in `~/Applications`, explicit local choices were made
+through macOS outside the product. No startup, build or test code changes
+default apps. A direct Finder double-click on a Python file launched
+Folivyn. Double-clicking CSV and JSON added tabs, showing an eight-row
+table and a 20-value tree. Opening the Python file again selected the
+original tab. Opening Markdown and plain text yielded five distinct tabs.
+The last one preserved CRLF, Chinese, a supplementary character, a
+decomposed accent and Arabic. The test files were closed without edits.
+
+## Earlier native retest on 2026-12-30
 
 The local Release at `4300a4e` registered its nested extension on launch.
 With the editor closed, Finder Space on `sample.py` showed the Folivyn
