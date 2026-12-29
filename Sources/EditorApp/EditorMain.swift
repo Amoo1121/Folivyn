@@ -28,7 +28,10 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     private var recovery: DraftRecoveryCoordinator?
     private var recoveryIssues = Set<UUID>()
     private var recoveryGeneralIssue = false
-    private var pendingURLs: [URL] = []
+    private var pendingBatches: [[URL]] = []
+    private let opening = DocumentOpenQueue()
+    private let openingIndicator = NSProgressIndicator()
+    private var launchTab: UUID?
     private var recentFiles: RecentFilesCoordinator!
 
     private var current: EditorSession? {
@@ -38,20 +41,32 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMenu()
         createWindow()
-        if pendingURLs.isEmpty { addSession(EditorSession()) }
-        else { open(pendingURLs); pendingURLs = [] }
-        if sessions.isEmpty { addSession(EditorSession()) }
+        configureOpening()
+        let first = EditorSession()
+        launchTab = first.id
+        addSession(first)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         setUpRecovery()
+        for urls in pendingBatches { openFromFinder(urls) }
+        pendingBatches.removeAll()
     }
 
     func application(_ sender: NSApplication, openFiles filenames: [String]) {
-        guard window?.attachedSheet == nil else { sender.reply(toOpenOrPrint: .failure); return }
+        guard !terminationPending, !mayTerminate else { sender.reply(toOpenOrPrint: .cancel); return }
         let urls = filenames.map { URL(fileURLWithPath: $0) }
-        if window == nil { pendingURLs.append(contentsOf: urls) }
-        else { open(urls); window.makeKeyAndOrderFront(nil) }
-        sender.reply(toOpenOrPrint: .success)
+        if window == nil { pendingBatches.append(urls) }
+        else { openFromFinder(urls); window.makeKeyAndOrderFront(nil) }
+    }
+
+    private func openFromFinder(_ urls: [URL]) {
+        opening.enqueue(urls) { outcome in
+            switch outcome {
+            case .success: NSApp.reply(toOpenOrPrint: .success)
+            case .failure: NSApp.reply(toOpenOrPrint: .failure)
+            case .cancelled: NSApp.reply(toOpenOrPrint: .cancel)
+            }
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -64,6 +79,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !terminationPending, !recoveryOperationPending, window?.attachedSheet == nil else { return .terminateCancel }
         guard mayTerminate || confirmCloseAll() else { return .terminateCancel }
+        opening.cancel()
         guard let recovery else { return .terminateNow }
         terminationPending = true
         // Clear only after every close decision was accepted. A later Cancel in
@@ -117,7 +133,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
             menuTitle: L10n.text(.openRecent), empty: L10n.text(.noRecentFiles), clear: L10n.text(.clearRecentFiles)),
             onOpen: { [weak self] url in
                 guard let self, self.window?.attachedSheet == nil, NSApp.modalWindow == nil else { return }
-                self.open([url])
+                self.opening.enqueue([url])
             })
         addMenu(L10n.text(.openRecent), menu: recentFiles.menu, to: file)
         addAction(L10n.text(.recoverDrafts), #selector(recoverDrafts), "", to: file)
@@ -258,7 +274,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         window.title = L10n.appName
         window.minSize = NSSize(width: 600, height: 380)
         window.delegate = self
-        window.onOpenURLs = { [weak self] in self?.open($0) }
+        window.onOpenURLs = { [weak self] in self?.opening.enqueue($0) }
         window.canOpenDroppedFiles = { [weak self] in self?.current?.textView.hasMarkedText() != true }
         window.isReleasedWhenClosed = false
         window.center()
@@ -280,6 +296,10 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         viewMode.action = #selector(changeViewMode)
         viewMode.setAccessibilityIdentifier("document-view-mode")
         toolbar.addArrangedSubview(viewMode)
+        openingIndicator.style = .spinning
+        openingIndicator.controlSize = .small
+        openingIndicator.isDisplayedWhenStopped = false
+        toolbar.addArrangedSubview(openingIndicator)
         tabs.tabViewType = .topTabsBezelBorder
         tabs.allowsTruncatedLabels = true
         tabs.delegate = self
@@ -305,7 +325,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         ])
     }
 
-    private func addSession(_ session: EditorSession) {
+    private func addSession(_ session: EditorSession, select: Bool = true) {
         session.rejectedLongLine = { [weak self, weak session] in
             // Leave the native edit/undo transaction before showing an alert.
             DispatchQueue.main.async {
@@ -326,12 +346,18 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         session.startFileObservation()
         sessions.append(session)
         tabs.addTabViewItem(session.item)
+        guard select else {
+            session.presentation?.hidePreview()
+            refresh(session)
+            return
+        }
         tabs.selectTabViewItem(session.item)
         refresh()
         window.makeFirstResponder(session.presentation?.preferredResponder)
     }
 
     func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
+        opening.keepCurrentFocus()
         let selected = current
         for session in sessions where session !== selected { session.presentation?.hidePreview() }
         selected?.presentation?.showPreviewIfNeeded()
@@ -463,27 +489,46 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         panel.message = L10n.format(.openMessage, DocumentFile.maximumReadBytes / 1_024 / 1_024)
-        if panel.runModal() == .OK { open(panel.urls) }
+        if panel.runModal() == .OK { opening.enqueue(panel.urls) }
     }
 
-    private func open(_ urls: [URL]) {
-        for url in urls {
-            let canonical = url.standardizedFileURL.resolvingSymlinksInPath()
-            if let existing = sessions.first(where: { $0.documentURL == canonical }) {
-                tabs.selectTabViewItem(existing.item)
-                recentFiles.noteSuccessfulOpen(canonical)
-                continue
+    private func configureOpening() {
+        opening.current = { [weak self] in self?.current }
+        opening.canPresent = { [weak self] in
+            guard let self else { return false }
+            return !terminationPending && !recoveryOperationPending &&
+                window.attachedSheet == nil && NSApp.modalWindow == nil
+        }
+        opening.canSelect = { [weak self] in
+            (self?.window.firstResponder as? NSTextView)?.isFieldEditor != true
+        }
+        opening.progressChanged = { [weak self] in
+            guard let self else { return }
+            if let url = opening.reading {
+                let title = L10n.format(.openingFile, url.lastPathComponent)
+                openingIndicator.toolTip = title
+                openingIndicator.setAccessibilityLabel(title)
+                openingIndicator.startAnimation(nil)
+            } else { openingIndicator.stopAnimation(nil) }
+        }
+        opening.showFailure = { [weak self] in self?.showError($0) }
+        opening.showExisting = { [weak self] url, select in
+            guard let self, let existing = sessions.first(where: { $0.documentURL == url }) else { return false }
+            if select { tabs.selectTabViewItem(existing.item) }
+            recentFiles.noteSuccessfulOpen(url)
+            return true
+        }
+        opening.showNew = { [weak self] loaded, select in
+            guard let self else { return }
+            if select, sessions.count == 1, let empty = sessions.first,
+               empty.id == launchTab, empty.revision == 0, !empty.dirty,
+               empty.languageOverride == nil, empty.documentURL == nil, empty.textView.string.isEmpty {
+                empty.detach()
+                tabs.removeTabViewItem(empty.item)
+                sessions.removeAll()
             }
-            do {
-                let session = try FileOpeningDecision.open(url).makeSession()
-                if sessions.count == 1, let empty = sessions.first, !empty.dirty, empty.documentURL == nil, empty.textView.string.isEmpty {
-                    empty.detach()
-                    tabs.removeTabViewItem(empty.item)
-                    sessions.removeAll()
-                }
-                addSession(session)
-                recentFiles.noteSuccessfulOpen(canonical)
-            } catch { showError(error) }
+            addSession(loaded.makeSession(), select: select)
+            recentFiles.noteSuccessfulOpen(loaded.url)
         }
     }
 

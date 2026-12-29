@@ -3,7 +3,35 @@
 Dates: 2026-11-03 and 2026-11-04. Environment: Apple Silicon, macOS 26.5.1, Xcode 26.6.
 Status: integrated with the scoped evidence below; complete V1 acceptance remains open.
 
-## Observed native behavior
+## Queued opens, December 30
+
+Finder, Open, Recent and file drops feed one ordered queue. File resolution,
+reading, decoding and layout classification run off the main actor. Only one
+open result awaits presentation. The window checks for a live tab before
+and after reading. A changed selection, input, tab switch or sheet can
+prevent a late read from taking focus. Only the untouched launch tab is
+eligible for automatic removal. Other blank tabs keep their undo history.
+Per-batch replies distinguish success, failure and cancellation.
+
+Seven tests use a controlled slow read and synthetic files. They exercise
+alias reuse, order, the main thread remaining free, reselecting the initial
+tab, typing and undo, marked text, Save As racing a read, waiting for a
+sheet, mixed success and failure, cancellation and an uncooperative reader.
+The complete test run passed 336 tests. In a network-denied Release build,
+Open selected CSV, JSON and Python together in that order. The third tab
+took focus. Reopening a dirty Python file from the JSON tab reused the
+dirty tab. Undo restored its original source. Cycling forward wrapped to
+the three-row table. The application quit normally. A system input-method
+wake-up diagnostic appeared once in the log without an observed edit failure.
+
+Local paths are validated before standardization. Tests reject authorities
+other than localhost, credentials, queries, fragments, encoded slashes
+and encoded NULs. A filename with literal percent sequences, CJK text,
+emoji and punctuation still opens and saves. Files on mounted network
+volumes can still block a kernel operation. This experiment does not
+measure their latency or change their availability.
+
+## Observed native behavior in November
 
 - JSON displayed logical line numbers 1–7 in its source pane. Cmd-L opened a
   localized-ready native dialog; choosing line 5 placed the caret before that
