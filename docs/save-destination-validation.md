@@ -22,6 +22,21 @@ not falsely mark the open source as externally changed.
 
 ## Automated checks
 
+On 2026-12-30 the reader used by Open, Reload and destination checks was
+hardened against a file being replaced between path inspection and opening.
+It now opens without waiting for a FIFO writer, rejects a newly substituted
+final symlink and checks the type and size of the opened descriptor. A symlink
+already present when the path is resolved still works. Reads stop after at
+most 10 MiB plus one detection byte, even if the file grows during reading.
+
+Nine new tests simulate these changes, including deletion, a directory swap,
+replacement after opening and growth to 100 MiB. All **286 tests** passed
+both normally and with networking denied on the same Mac. The Release build
+passed strict nested signature verification. This checks the file actually
+opened. A regular file can still change in place or stall on a slow volume.
+
+Earlier checks from November follow.
+
 - Eight new core tests cover competing files, symlinks and directories at a
   deterministic pre-publication checkpoint; abort cleanup; replaced temporary
   names; empty/Unicode content in all four encodings; existing-save behavior;
