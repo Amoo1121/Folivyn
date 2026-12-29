@@ -47,6 +47,7 @@
 "status.disk_changed" = "磁盘文件已变化，请重新加载或另存";
 "status.new_document" = "新文档";
 "status.opening_file" = "正在打开“%@”…";
+"status.reloading" = "正在重新加载…";
 "dialog.open.message" = "可编辑不超过 %ld MiB 的文本或代码文件；更大的文件以有限的只读预览打开。";
 "dialog.save_copy.title" = "保存未保存修改的副本";
 "dialog.save.title" = "保存文件";

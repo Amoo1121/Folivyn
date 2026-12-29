@@ -28,6 +28,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
     private(set) var presentation: DocumentPresentation?
     private(set) var fileObservation: DocumentFileObservation?
+    var reloadRequest: DocumentReload?
     let readOnlyURL: URL?
     let previewReason: FileOpeningDecision.PreviewReason?
     var isReadOnly: Bool { readOnlyURL != nil }
@@ -164,6 +165,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
 
     func textDidChange(_ notification: Notification) {
+        reloadRequest?.cancel()
         revision &+= 1
         syntax.highlight(textView: textView, fileURL: file?.url, override: languageOverride)
         decorations?.refresh()
@@ -258,6 +260,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     func acceptSaved(_ loaded: LoadedTextFile) {
         guard !isReadOnly else { return }
+        reloadRequest?.cancel()
         // Invalidate checks started before a save or reload, even when the
         // resulting bytes happen to match the previous baseline.
         diskCheckGeneration &+= 1
@@ -292,6 +295,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         sourceChanged = nil
         recoveryChanged = nil
         rejectedLongLine = nil
+        reloadRequest?.cancel()
         stopFileObservation()
         presentation?.cancel()
         lineRuler.invalidate()

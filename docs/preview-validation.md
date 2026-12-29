@@ -1,5 +1,31 @@
 # Read-only preview and file observation validation
 
+## Background reload, December 30
+
+Editable tabs read a new version off the main actor. The request captures
+the revision, disk identity and exact UTF-16 text before a discard or copy
+decision. A later edit, undo, save, close, superseding request or switch to
+another tab cancels it. The callback also checks the active tab, input
+composition, pending cell or line edit and sheet state. A file that now
+requires preview leaves the full working document and undo stack intact.
+
+Five controlled tests cover successful application, late results, direct
+text-storage changes, marked text, composition during confirmation,
+ineligible tabs, and binary, missing or redirected targets. All 42 focused
+checks passed. The network-denied Simplified Chinese build opened a UTF-8
+CRLF Python file. A local Chinese and emoji draft survived an external
+atomic replacement with a UTF-16 LE BOM, LF file. The window showed both
+unsaved and changed-on-disk indicators. Cancelling Cmd-R retained them.
+Confirming discard via the toolbar then displayed the new text, encoding
+and line endings. Cmd-Z did not bring back the old text. The external
+bytes were unchanged after quit.
+
+Adding a space to the 1 MiB single-line JSON showed the localized tree
+size limit with no syntax-error navigation. Undo restored the two-value
+tree, the clean indicator and the original bytes.
+
+## Earlier acceptance
+
 2026-11-04, Apple M4 arm64, macOS 26.5.1, Xcode 26.6. These results
 cover the local development build, not a notarized release or macOS 14.
 Synthetic files live in the ignored `build/validation-runs/20261104-preview`.

@@ -80,6 +80,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         guard !terminationPending, !recoveryOperationPending, window?.attachedSheet == nil else { return .terminateCancel }
         guard mayTerminate || confirmCloseAll() else { return .terminateCancel }
         opening.cancel()
+        for session in sessions { session.reloadRequest?.cancel() }
         guard let recovery else { return .terminateNow }
         terminationPending = true
         // Clear only after every close decision was accepted. A later Cancel in
@@ -240,7 +241,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
             return current.map(DocumentOperations.isReady) ?? false
         }
         if item.action == #selector(reloadDocument) {
-            guard let session = current, session.documentURL != nil else { return false }
+            guard let session = current, session.documentURL != nil, session.reloadRequest == nil else { return false }
             return session.isReadOnly || DocumentOperations.isReady(session)
         }
         if current?.isReadOnly == true,
@@ -359,7 +360,10 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
         opening.keepCurrentFocus()
         let selected = current
-        for session in sessions where session !== selected { session.presentation?.hidePreview() }
+        for session in sessions where session !== selected {
+            session.reloadRequest?.cancel()
+            session.presentation?.hidePreview()
+        }
         selected?.presentation?.showPreviewIfNeeded()
         refresh()
         if let session = current { window?.makeFirstResponder(session.presentation?.preferredResponder) }
@@ -376,7 +380,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         if window?.title != title { window?.title = title }
         if window?.representedURL != session.documentURL { window?.representedURL = session.documentURL }
         if window?.isDocumentEdited != dirty { window?.isDocumentEdited = dirty }
-        reloadButton?.isEnabled = session.documentURL != nil
+        reloadButton?.isEnabled = session.documentURL != nil && session.reloadRequest == nil
         saveButton?.isEnabled = !session.isReadOnly
         viewMode.isHidden = session.presentation?.supportsStructure != true
         viewMode.setLabel(L10n.text(.sourceView), forSegment: 0)
@@ -402,7 +406,8 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         if session.syntax.isLimited { parts.append(L10n.text(.largeText)) }
         if session.usesLongLineLayout { parts.append(L10n.text(.longLineLayout)) }
         if dirty { parts.append(L10n.text(.unsaved)) }
-        if session.diskChanged { parts.append(L10n.text(.diskChanged)) }
+        if session.reloadRequest != nil { parts.append(L10n.text(.reloading)) }
+        else if session.diskChanged { parts.append(L10n.text(.diskChanged)) }
         parts.append(session.file?.url.path ?? L10n.text(.newDocument))
         status.stringValue = parts.joined(separator: "  ·  ")
         status.toolTip = status.stringValue
@@ -605,7 +610,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     @objc private func reloadDocument() {
         guard window.attachedSheet == nil else { return }
         if current?.isReadOnly == true { current?.presentation?.reloadPreview(); return }
-        guard let session = current, let original = session.file, DocumentOperations.isReady(session) else { return }
+        guard let session = current, let request = DocumentReload(session) else { return }
         if session.dirty {
             let alert = NSAlert()
             alert.messageText = L10n.format(.reloadTitle, session.name)
@@ -632,17 +637,18 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
             default: return
             }
         }
-        do {
-            // Apply the same classification as Open before replacing text. A
-            // file that became binary/oversized must not enter an editable buffer.
-            switch try FileOpeningDecision.reload(original) {
-            case .editable(let loaded, let horizontal):
-                session.reload(loaded, longLines: horizontal)
-                window.makeFirstResponder(session.presentation?.preferredResponder)
-            case .preview:
-                showMessage(L10n.text(.readOnlyPreview), L10n.text(.reloadRequiresPreview))
+        request.start(isEligible: { [weak self, weak session] in
+            guard let self, let session else { return false }
+            return current === session && !terminationPending && !mayTerminate &&
+                window.attachedSheet == nil && NSApp.modalWindow == nil
+        }) { [weak self] outcome in
+            guard let self else { return }
+            switch outcome {
+            case .applied: break
+            case .needsPreview: showMessage(L10n.text(.readOnlyPreview), L10n.text(.reloadRequiresPreview))
+            case .failed(let error): showError(error)
             }
-        } catch { showError(error) }
+        }
     }
 
     private func checkDiskChanges() {

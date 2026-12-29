@@ -47,6 +47,7 @@
 "status.disk_changed" = "File changed on disk. Reload or save a copy.";
 "status.new_document" = "New document";
 "status.opening_file" = "Opening “%@”…";
+"status.reloading" = "Reloading…";
 "dialog.open.message" = "Edit text or code files up to %ld MiB. Larger files open as a limited read-only preview.";
 "dialog.save_copy.title" = "Save a Copy of Your Changes";
 "dialog.save.title" = "Save File";
