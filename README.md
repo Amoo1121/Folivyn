@@ -10,7 +10,7 @@ Folivyn is a personal project that is actively being improved. Feedback, bug rep
 
 - **Multiple tabs.** Keep files open together, with separate undo histories, selections, and scroll positions.
 - **Reload from disk.** Pick up changes made by other tools. If you have unsaved edits, cancel, discard them, or save a copy before reloading.
-- **Local syntax highlighting.** Read Python, Java, JavaScript, TypeScript, Swift, C/C++, Go, Rust, JSON, JSONC, and shell scripts with basic syntax colors. Other text formats open normally.
+- **Local syntax highlighting.** Read Python, Java, JavaScript, TypeScript, Swift, C/C++, Go, Rust, shell scripts, JSON, JSONC, YAML, TOML, and SQL with basic syntax colors. Other text formats open normally.
 - **Everyday code editing.** Logical line numbers, jump to line, per-tab language selection, multiline indentation, line-comment toggling, current-line shading, and bounded bracket hints.
 - **Find and replace.** Use the native find bar for literal search, next/previous matches, and replacement within the current tab.
 - **Finder Quick Look.** The bundled extension provides a read-only, syntax-colored source preview. Python, JSON, Swift, Go, and Rust have been verified through Finder's Space key; provider selection for other types depends on macOS and installed apps.

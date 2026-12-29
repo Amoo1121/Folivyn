@@ -42,6 +42,12 @@ final class EditorTextCommandTests: XCTestCase {
         XCTAssertEqual(session.lineCommentPrefix, "//")
         session.languageOverride = .python
         XCTAssertEqual(session.lineCommentPrefix, "#")
+        for language in [SyntaxLanguage.yaml, .toml] {
+            session.languageOverride = language
+            XCTAssertEqual(session.lineCommentPrefix, "#")
+        }
+        session.languageOverride = .sql
+        XCTAssertEqual(session.lineCommentPrefix, "--")
         for language in [SyntaxLanguage.swift, .c, .cpp, .go, .rust] {
             session.languageOverride = language
             XCTAssertEqual(session.lineCommentPrefix, "//")

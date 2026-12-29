@@ -168,9 +168,51 @@ final class ExpandedSyntaxTests: XCTestCase {
     }
 
     @MainActor
+    func testYAMLMappingBlockAndEscapedTextStayInTheirOwnSpans() async throws {
+        let yaml = "---\r\n- 名称: 'can''t # 🦊' # tail\n  enabled: true\n  port: 4310\n" +
+            "  config: &main {a: null, b: -1.25e3}\n  long text: |-\r\n    # not a comment\n" +
+            "    flag: false\n  copy: *main\n  url: http://example.invalid/#fragment"
+        try await assertHighlights(yaml, language: .yaml, expected: [
+            ("---", .systemPurple), ("名称", .systemTeal), ("'can''t # 🦊'", .systemGreen),
+            ("# tail", .secondaryLabelColor), ("enabled", .systemTeal), ("true", .systemPurple),
+            ("4310", .systemBlue), ("&main", .systemOrange), ("null", .systemPurple),
+            ("-1.25e3", .systemBlue), ("long text", .systemTeal),
+            ("# not a comment", .systemGreen), ("flag: false", .systemGreen),
+            ("copy", .systemTeal), ("*main", .systemOrange), ("#fragment", .textColor)
+        ])
+    }
+
+    @MainActor
+    func testTOMLDottedKeysAndMultilineStringsKeepLiteralHashes() async throws {
+        let toml = "[[tool.\"a]b\"]] # group\nx.y = \"quote \\\" # literal\"\r\n" +
+            "cfg . title = '中文 🦊'\nports = [1234, 5678]\nactive = false\n" +
+            "text = \"\"\"abc\n# inside\nend\"\"\" # last\nvalue = 123_456_789_012\n"
+        try await assertHighlights(toml, language: .toml, expected: [
+            ("[[tool.\"a]b\"]]", .systemTeal), ("# group", .secondaryLabelColor),
+            ("x.y", .systemTeal), ("# literal", .systemGreen), ("cfg", .systemTeal),
+            ("title", .systemTeal), ("'中文 🦊'", .systemGreen), ("5678", .systemBlue),
+            ("false", .systemPurple), ("# inside", .systemGreen), ("# last", .secondaryLabelColor),
+            ("123_456_789_012", .systemBlue)
+        ])
+    }
+
+    @MainActor
+    func testSQLMixedCaseKeywordsAndDoubledQuotes() async throws {
+        let sql = "SeLeCt \"🦊\"\"名\", 'can''t -- text', -1.45E-7, 整数from, ordering\r\n" +
+            "FROM things /* insert\n here */ WHERE enabled IS NOT NULL -- condition"
+        try await assertHighlights(sql, language: .sql, expected: [
+            ("SeLeCt", .systemPurple), ("\"🦊\"\"名\"", .systemTeal),
+            ("'can''t -- text'", .systemGreen), ("1.45E-7", .systemBlue), ("整数from", .textColor),
+            ("ordering", .textColor), ("FROM", .systemPurple), ("things", .textColor),
+            ("/* insert\n here */", .secondaryLabelColor), ("WHERE", .systemPurple),
+            ("NULL", .systemPurple), ("-- condition", .secondaryLabelColor)
+        ])
+    }
+
+    @MainActor
     func testNewLanguageRequestsPreserveActiveMarkedTextAndCancelQueuedColors() async throws {
         _ = NSApplication.shared
-        for language in [SyntaxLanguage.swift, .c, .cpp, .go, .rust] {
+        for language in [SyntaxLanguage.swift, .c, .cpp, .go, .rust, .yaml, .toml, .sql] {
             let view = NSTextView(usingTextLayoutManager: true)
             view.string = "return \"value\""
             let highlighter = SyntaxHighlighter()

@@ -10,7 +10,7 @@ Folivyn 是一个由个人开发、持续完善中的项目。欢迎通过 [GitH
 
 - **多文件标签。** 同时打开多个文件，每个标签独立保留撤销记录、选区和滚动位置。
 - **从磁盘重新加载。** 读取其他工具修改后的内容；有未保存的编辑时，可以取消、放弃修改，或另存副本后再重载。
-- **本地语法着色。** 为 Python、Java、JavaScript、TypeScript、Swift、C/C++、Go、Rust、JSON、JSONC 和 Shell 提供基础着色；其他文本格式照常打开。
+- **本地语法着色。** 为 Python、Java、JavaScript、TypeScript、Swift、C/C++、Go、Rust、Shell、JSON、JSONC、YAML、TOML 和 SQL 提供基础着色。其他文本格式照常打开。
 - **日常代码编辑。** 显示逻辑行号，支持跳转到行、按标签手动选择语法语言，以及多行缩进、行注释切换、当前行底色和有限范围的括号提示。
 - **查找与替换。** 使用原生查找栏，在当前标签内进行字面文本搜索、切换匹配及替换。
 - **Finder 空格预览。** 内置扩展提供只读源码与语法着色。Python、JSON、Swift、Go、Rust 已通过真实 Finder 空格键验证；其他类型使用哪个预览器取决于 macOS 和已安装应用。

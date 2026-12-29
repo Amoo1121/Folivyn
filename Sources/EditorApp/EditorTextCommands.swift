@@ -6,7 +6,8 @@ import EditorUI
 extension EditorSession {
     var lineCommentPrefix: String? {
         switch languageOverride ?? SyntaxLanguage.forFile(file?.url) ?? .plainText {
-        case .python, .shell: return "#"
+        case .python, .shell, .yaml, .toml: return "#"
+        case .sql: return "--"
         case .java, .javascript, .typescript, .jsonWithComments, .swift, .c, .cpp, .go, .rust: return "//"
         case .plainText, .json: return nil
         }

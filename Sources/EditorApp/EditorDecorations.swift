@@ -64,14 +64,15 @@ final class EditorDecorations: NSObject {
               let storage = textView.textStorage, storage.length <= Self.maximumUTF16Units else { return }
         let selection = textView.selectedRange()
         guard selection.location >= 0, selection.location <= storage.length else { return }
-        let (source, revision) = snapshot()
         let chosenLanguage = language()
         let policy: BracketMatcher.Policy
         switch chosenLanguage {
         case .plainText: policy = .literal
         case .json: policy = .json
+        case .yaml, .toml, .sql: return
         default: policy = .conservativeCode
         }
+        let (source, revision) = snapshot()
         let request = generation
         let matcher = self.matcher
         task = Task { @MainActor [weak self, weak textView] in

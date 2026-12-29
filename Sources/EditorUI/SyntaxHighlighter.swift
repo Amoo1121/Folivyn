@@ -138,6 +138,7 @@ public final class SyntaxHighlighter {
 public enum SyntaxLanguage: String, CaseIterable, Sendable {
     case plainText, json, jsonWithComments, python, java, javascript, typescript, shell
     case swift, c, cpp, go, rust
+    case yaml, toml, sql
 
     public static func forFile(_ url: URL?) -> Self? {
         guard let url else { return nil }
@@ -156,6 +157,9 @@ public enum SyntaxLanguage: String, CaseIterable, Sendable {
         case "cc", "cpp", "cxx", "c++", "hh", "hpp", "hxx", "h++", "ipp", "tpp": return .cpp
         case "go": return .go
         case "rs": return .rust
+        case "yaml", "yml": return .yaml
+        case "toml": return .toml
+        case "sql": return .sql
         default:
             if [".bashrc", ".zshrc", ".bash_profile", ".zprofile", ".profile"].contains(url.lastPathComponent) {
                 return .shell
@@ -179,6 +183,9 @@ public enum SyntaxLanguage: String, CaseIterable, Sendable {
         case .cpp: return "C++"
         case .go: return "Go"
         case .rust: return "Rust"
+        case .yaml: return "YAML"
+        case .toml: return "TOML"
+        case .sql: return "SQL"
         }
     }
 
@@ -192,7 +199,7 @@ public enum SyntaxLanguage: String, CaseIterable, Sendable {
 
     var keywords: Set<String> {
         switch self {
-        case .plainText: return []
+        case .plainText, .yaml, .toml, .sql: return []
         case .json, .jsonWithComments: return KeywordSets.json
         case .python: return KeywordSets.python
         case .java: return KeywordSets.java
@@ -222,7 +229,7 @@ private enum KeywordSets {
     static let rust = Set("as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type union unsafe use where while abstract become box do final gen macro override priv try typeof unsized virtual yield".split(separator: " ").map(String.init))
 }
 
-private struct SyntaxToken: Sendable {
+struct SyntaxToken: Sendable, Equatable {
     let start: Int
     let length: Int
     let kind: Kind
@@ -245,9 +252,16 @@ private struct SyntaxToken: Sendable {
 
 /// A bounded, linear scanner rather than a regular-expression grammar.
 /// Tokens use UTF-16 offsets to match NSTextStorage, including emoji/surrogates.
-private enum SyntaxScanner {
+enum SyntaxScanner {
     static func tokens(in text: String, language: SyntaxLanguage) -> [SyntaxToken] {
+        guard !Task.isCancelled else { return [] }
         let units = Array(text.utf16)
+        switch language {
+        case .yaml, .toml, .sql:
+            var scanner = SourceScanner(units: units)
+            return scanner.configurationTokens(for: language)
+        default: break
+        }
         let count = units.count
         let keywords = language.keywords
         var result: [SyntaxToken] = []
