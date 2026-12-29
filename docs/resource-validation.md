@@ -88,3 +88,20 @@ Initial run on the same M4 with application code at `aafa772`, in milliseconds.
 | Replace last unit and query | 84.112 | 97.037 | 119.353 |
 | Insert near start | 0.214 | 0.368 | 0.519 |
 | Replace at start and draw offscreen | 23.591 | 25.666 | 25.912 |
+
+After replacing the Swift UTF-16 iterator with literal 8,192-unit blocks
+from the saved text and current storage, on the same workload and host:
+
+| Operation | P50 | P95 | Max |
+| --- | ---: | ---: | ---: |
+| Clean document query | 3.567 | 9.115 | 12.595 |
+| Visible gutter labels | 0.017 | 0.019 | 0.066 |
+| Replace last unit and query | 3.458 | 3.553 | 7.723 |
+| Insert near start | 0.206 | 0.292 | 0.321 |
+| Replace at start and draw offscreen | 24.082 | 25.296 | 26.118 |
+
+The benchmark keeps the same synthetic number of checks for comparison.
+The application also stops scanning unrelated tabs on a document update.
+The same-length, identical-content case still reads all UTF-16 units. Scratch
+space is capped at 32 KiB. Tests cover changes within an editing group, equal
+length canonical equivalents and surrogate pairs split across block edges.

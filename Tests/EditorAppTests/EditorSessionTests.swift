@@ -137,6 +137,55 @@ final class EditorSessionTests: XCTestCase {
     }
 
     @MainActor
+    func testLiteralBaselineHandlesEmptyAndSplitSurrogatesAtChunkEdges() async {
+        _ = NSApplication.shared
+        for length in [0, 1, 8_191, 8_192, 8_193, 16_383, 16_384] {
+            let prefix = String(repeating: "a", count: length)
+            let storage = NSTextStorage(string: prefix)
+            let saved = SavedText(prefix)
+            XCTAssertTrue(saved.matches(storage))
+            let text = prefix + "🦊\r\n中"
+            storage.mutableString.setString(text)
+            XCTAssertFalse(saved.matches(storage))
+            let mixed = SavedText(text)
+            XCTAssertTrue(mixed.matches(storage))
+            storage.mutableString.setString(prefix + "🦉\r\n中")
+            XCTAssertFalse(mixed.matches(storage))
+            storage.mutableString.setString(prefix + "🦊\r\n苗")
+            XCTAssertFalse(mixed.matches(storage))
+            storage.mutableString.setString(text)
+            XCTAssertTrue(mixed.matches(storage))
+        }
+    }
+
+    @MainActor
+    func testDirtySeesSameLengthUnicodeChangesAndImmediateStorageMutations() async throws {
+        _ = NSApplication.shared
+        let session = EditorSession()
+        defer { session.detach() }
+        let storage = try XCTUnwrap(session.textView.textStorage)
+        let pairs = [("x\u{212B}", "x\u{C5}"), ("a\u{301}\u{327}", "a\u{327}\u{301}")]
+        for (original, replacement) in pairs {
+            XCTAssertEqual(original, replacement)
+            XCTAssertEqual(original.utf16.count, replacement.utf16.count)
+            session.baseline = original
+            session.textView.string = original
+            XCTAssertFalse(session.dirty)
+            storage.beginEditing()
+            storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: replacement)
+            XCTAssertTrue(session.dirty, "Even a pending attributed-string edit must protect the tab")
+            storage.endEditing()
+            XCTAssertTrue(session.dirty)
+            session.baseline = replacement
+            XCTAssertFalse(session.dirty)
+            storage.addAttribute(.foregroundColor, value: NSColor.red, range: NSRange(location: 0, length: 1))
+            XCTAssertFalse(session.dirty)
+            session.textView.string = original
+            XCTAssertTrue(session.dirty)
+        }
+    }
+
+    @MainActor
     func testCanonicallyEquivalentUnicodeEditIsStillDirty() async throws {
         _ = NSApplication.shared
         let directory = try makeTemporaryDirectory()

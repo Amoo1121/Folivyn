@@ -298,7 +298,10 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     }
 
     private func addSession(_ session: EditorSession) {
-        session.changed = { [weak self] in self?.refresh() }
+        session.changed = { [weak self, weak session] in
+            guard let session else { return }
+            self?.refresh(session)
+        }
         session.recoveryChanged = { [weak self, weak session] in
             guard let self, let session, !session.isReadOnly else { return }
             if session.dirty { recovery?.schedule(documentID: session.id) }
@@ -313,18 +316,24 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     }
 
     func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
-        for session in sessions where session !== current { session.presentation?.hidePreview() }
-        current?.presentation?.showPreviewIfNeeded()
+        let selected = current
+        for session in sessions where session !== selected { session.presentation?.hidePreview() }
+        selected?.presentation?.showPreviewIfNeeded()
         refresh()
         if let session = current { window?.makeFirstResponder(session.presentation?.preferredResponder) }
     }
 
-    private func refresh() {
-        for session in sessions { session.item.label = session.name + (session.dirty ? " •" : "") }
-        guard let session = current else { return }
-        window?.title = L10n.format(.windowTitle, session.name, L10n.appName)
-        window?.representedURL = session.documentURL
-        window?.isDocumentEdited = session.dirty
+    private func refresh(_ changedSession: EditorSession? = nil) {
+        guard let session = changedSession ?? current else { return }
+        let dirty = session.dirty
+        let label = session.name + (dirty ? " •" : "")
+        if session.item.label != label { session.item.label = label }
+        // Background work updates only its own tab, never the active window.
+        guard session === current else { return }
+        let title = L10n.format(.windowTitle, session.name, L10n.appName)
+        if window?.title != title { window?.title = title }
+        if window?.representedURL != session.documentURL { window?.representedURL = session.documentURL }
+        if window?.isDocumentEdited != dirty { window?.isDocumentEdited = dirty }
         reloadButton?.isEnabled = session.documentURL != nil
         saveButton?.isEnabled = !session.isReadOnly
         viewMode.isHidden = session.presentation?.supportsStructure != true
@@ -346,7 +355,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
             }
         } else if session.lineRuler.lastError != nil { parts.append(L10n.text(.lineIndexUnavailable)) }
         if session.syntax.isLimited { parts.append(L10n.text(.largeText)) }
-        if session.dirty { parts.append(L10n.text(.unsaved)) }
+        if dirty { parts.append(L10n.text(.unsaved)) }
         if session.diskChanged { parts.append(L10n.text(.diskChanged)) }
         parts.append(session.file?.url.path ?? L10n.text(.newDocument))
         status.stringValue = parts.joined(separator: "  ·  ")

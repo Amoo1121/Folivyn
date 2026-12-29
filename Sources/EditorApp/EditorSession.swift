@@ -31,7 +31,11 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     var isReadOnly: Bool { readOnlyURL != nil }
     var documentURL: URL? { readOnlyURL ?? file?.url }
     private(set) var file: LoadedTextFile?
-    var baseline = ""
+    private var savedText = SavedText("")
+    var baseline: String {
+        get { savedText.string }
+        set { savedText = SavedText(newValue) }
+    }
     var diskChanged = false
     var changed: (() -> Void)?
     var sourceChanged: (() -> Void)?
@@ -41,7 +45,11 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private var recoveredUnsaved = false
     private(set) var revision: UInt64 = 0
     private var diskCheckGeneration: UInt64 = 0
-    var dirty: Bool { !isReadOnly && (recoveredUnsaved || !textView.string.utf16.elementsEqual(baseline.utf16)) }
+    var dirty: Bool {
+        guard !isReadOnly else { return false }
+        guard !recoveredUnsaved, let storage = textView.textStorage else { return true }
+        return !savedText.matches(storage)
+    }
     var name: String {
         if let documentURL { return documentURL.lastPathComponent }
         if recoveredUnsaved { return L10n.format(.recoveredName, recoveryOriginPath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? L10n.text(.untitled)) }
