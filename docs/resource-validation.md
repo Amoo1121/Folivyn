@@ -105,3 +105,51 @@ The application also stops scanning unrelated tabs on a document update.
 The same-length, identical-content case still reads all UTF-16 units. Scratch
 space is capped at 32 KiB. Tests cover changes within an editing group, equal
 length canonical equivalents and surrogate pairs split across block edges.
+
+## Opening and drawing different file shapes
+
+The same command also runs `testOpenAndDraw`. It opens a file in an
+existing 960 × 640 AppKit window, waits for its requested projection if any,
+then draws the tab to a bitmap. Timings are cumulative from the start of
+classification, including decoding. The plain source needs no projection.
+The harness excludes Finder, the open panel, disk observation and the
+window server. It does not wait for optional decorations. These are warm
+in-process measurements with 30 samples per fixture on the M4. Times in
+milliseconds at `f565b71`.
+
+| Input | Ready P50 | Ready P95 | Drawn P50 | Drawn P95 | Drawn max |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 MiB multiline Python | 9.390 | 18.587 | 34.335 | 63.995 | 112.678 |
+| 5 MiB CSV, 40,960 records | 277.703 | 303.202 | 348.838 | 377.261 | 378.791 |
+| 1 MiB JSON, 65,537 values | 154.693 | 173.169 | 208.483 | 237.026 | 292.046 |
+| 100 MiB log, prefix only | 17.801 | 22.145 | 38.096 | 41.939 | 42.899 |
+
+The earlier JSON run with a 120 ms typing delay on initial display took
+268.579 ms at the median and 294.298 ms at P95 to show the structure.
+Subsequent edits still coalesce. No stopwatch here measures first visible
+screen or key-to-display latency.
+
+### Extreme paragraphs
+
+Set `FOLIVYN_BENCHMARK_FILE=single-1m.json` or
+`FOLIVYN_BENCHMARK_FILE=single-10m.txt` and `FOLIVYN_BENCHMARK_COUNT=1`
+to isolate the two stress inputs. In the initial experiment, wrapped
+TextKit 2 drawing for the single-line JSON test had reached 1,547,088 KiB
+of process RSS after about eight seconds and was stopped. The sampled
+stack was drawing line fragments. The multiline JSON fixture did not
+reproduce this behavior.
+
+With the paragraph budget at `d7c744e`, a single check of each input
+completed. The 1 MiB source and tree drew in 481 ms using horizontal
+layout. The 10 MiB file drew a read-only prefix in 149 ms. Sampled
+test-process RSS reached 156,096 and 100,048 KiB respectively. These are
+individual diagnostics. Sampling can miss peaks and RSS includes XCTest.
+They are independent of the idle application footprint above.
+
+In the local network-denied app, the JSON opened at line 1 with two tree
+values. Jumping to the end moved the horizontal scrollbar to its maximum.
+Adding a space disabled the over-budget tree. Undo restored both values
+and the clean tab. The 10 MiB single line opened in a second tab with
+Save disabled and 204,800 bytes displayed. Tests also exercise the ruler
+at both ends of a wide line, the final empty line, multi-range edits,
+line joins and a reload above the editing limit.

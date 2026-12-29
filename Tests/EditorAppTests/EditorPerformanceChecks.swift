@@ -13,6 +13,16 @@ final class EditorPerformanceChecks: XCTestCase {
         return URL(fileURLWithPath: root, isDirectory: true).appendingPathComponent(name)
     }
 
+    private func report(_ name: String, _ samples: [Double]) {
+        let durations = samples.sorted()
+        let count = durations.count
+        func value(_ percentile: Double) -> String {
+            let index = Int(ceil(percentile * Double(count))) - 1
+            return String(format: "%.3f", durations[index])
+        }
+        print("BENCH \(name) n=\(count) ms p50=\(value(0.5)) p95=\(value(0.95)) max=\(value(1))")
+    }
+
     private func sample(_ name: String, count: Int = 30, _ body: (Int) throws -> Void) rethrows {
         var durations: [Double] = []
         for index in 0..<count {
@@ -22,12 +32,72 @@ final class EditorPerformanceChecks: XCTestCase {
                 durations.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
             }
         }
-        durations.sort()
-        func value(_ percentile: Double) -> String {
-            let index = Int(ceil(percentile * Double(count))) - 1
-            return String(format: "%.3f", durations[index])
+        report(name, durations)
+    }
+
+    func testOpenAndDraw() async throws {
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 640),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let tabs = NSTabView()
+        window.contentView = tabs
+        let bitmap = try XCTUnwrap(tabs.bitmapImageRepForCachingDisplay(in: tabs.bounds))
+        let environment = ProcessInfo.processInfo.environment
+        let runs = min(max(1, Int(environment["FOLIVYN_BENCHMARK_COUNT"] ?? "") ?? 30), 100)
+        let standard = ["source-1048576.py", "table-5m.csv", "tree-1m.json", "log-100m.log"]
+        let stress = ["single-1m.json", "single-10m.txt"]
+        let names = environment["FOLIVYN_BENCHMARK_FILE"].map { [$0] } ?? standard
+        for name in names {
+            guard standard.contains(name) || stress.contains(name) else {
+                return XCTFail("Unknown fixture \(name)")
+            }
+            let url = try fixture(name)
+            var prepare: [Double] = [], ready: [Double] = [], painted: [Double] = []
+            for _ in 0..<runs {
+                let start = DispatchTime.now().uptimeNanoseconds
+                func elapsed() -> Double { Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000 }
+                let session = try FileOpeningDecision.open(url).makeSession()
+                defer {
+                    session.detach()
+                    tabs.removeTabViewItem(session.item)
+                }
+                let presentation = try XCTUnwrap(session.presentation)
+                switch name {
+                case "table-5m.csv": XCTAssertEqual(presentation.kind, .csv)
+                case "tree-1m.json", "single-1m.json": XCTAssertEqual(presentation.kind, .json)
+                case "log-100m.log", "single-10m.txt": XCTAssertEqual(presentation.kind, .preview)
+                default: XCTAssertEqual(presentation.kind, .text)
+                }
+                tabs.addTabViewItem(session.item)
+                window.makeFirstResponder(presentation.preferredResponder)
+                tabs.layoutSubtreeIfNeeded()
+                prepare.append(elapsed())
+                while presentation.csv?.state == .loading ||
+                        (presentation.json != nil && presentation.json?.displayedRevision == nil) ||
+                        presentation.preview?.state == .idle || presentation.preview?.state == .loading {
+                    if elapsed() > 10_000 { return XCTFail("Timeout waiting for \(name)") }
+                    try await Task.sleep(for: .milliseconds(1))
+                }
+                ready.append(elapsed())
+                if let csv = presentation.csv { XCTAssertEqual(csv.parsed?.document.records.count, 40_960) }
+                if let json = presentation.json {
+                    XCTAssertEqual(json.structure?.nodeCount, name == "tree-1m.json" ? 65_537 : 2)
+                }
+                if let preview = presentation.preview { XCTAssertEqual(preview.preview?.truncated, true) }
+                autoreleasepool {
+                    tabs.layoutSubtreeIfNeeded()
+                    tabs.cacheDisplay(in: tabs.bounds, to: bitmap)
+                }
+                painted.append(elapsed())
+                XCTAssertFalse(session.dirty)
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            report(name + "-prepare", prepare)
+            report(name + "-ready", ready)
+            report(name + "-offscreen", painted)
         }
-        print("BENCH \(name) n=\(count) ms p50=\(value(0.5)) p95=\(value(0.95)) max=\(value(1))")
     }
 
     func testLargeSource() async throws {
