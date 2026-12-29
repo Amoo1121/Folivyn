@@ -16,6 +16,38 @@ limit, including after closing and immediately reopening the preview. No
 default handler was changed. The main app ran with network access denied.
 Finder's separate extension host was outside that restriction.
 
+### Controller and offline coverage
+
+The Swift package now compiles the extension controller and its two string
+tables as a test dependency. The release still uses the extension entry
+point and its own resource bundle. No test product is copied into the app.
+The four controller tests passed in separate network-denied XCTest runs
+with English and Simplified Chinese language preferences. They exercise
+the AppKit view, real bounded reads, unavailable files and a slow first
+request completing after a newer one. Both requests must finish exactly
+once. The obsolete request reports cancellation.
+
+A separate regression reproduced missing syntax colors when hiding a ready
+preview within the coloring delay. Both controllers now resume coloring
+the original snapshot on reappearance. The test edits the disk file while
+the preview is hidden and checks that the displayed text hasn't changed.
+Both readers now use the same regular-file descriptor validation, including
+rejection of a symlink substituted after resolution.
+
+To rerun the controller in isolation after a SwiftPM debug test build, use
+the path of the generated test bundle and repeat with `(zh-Hans)`.
+
+```sh
+sandbox-exec -p '(version 1) (allow default) (deny network*)' \
+  "$(xcrun --find xctest)" -AppleLanguages '(en)' \
+  -XCTest QuickLookControllerTests.QuickLookControllerTests \
+  .build/arm64-apple-macosx/debug/FolivynPackageTests.xctest
+```
+
+The isolated controller and actual Finder tests cover different things.
+The tests do not change system connectivity or assert that a separate
+Finder process ran under the test sandbox.
+
 Native Finder checks: 2026-10-27. Environment: Apple Silicon, macOS 26.5.1 (25F80),
 Xcode 26.6 (17F113). These observations cover the local development build;
 they do not establish a notarized release or compatibility with macOS 14.

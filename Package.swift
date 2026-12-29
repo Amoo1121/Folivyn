@@ -14,6 +14,12 @@ let package = Package(
         .target(name: "EditorCore", resources: [.process("Resources")]),
         .target(name: "EditorUI", resources: [.process("Resources")]),
         .executableTarget(name: "EditorApp", dependencies: ["EditorCore", "EditorUI"]),
+        // Exercise the same source and localized resources as the signed
+        // extension. Only the build script packages the .appex entry point.
+        .target(name: "QuickLookController", dependencies: ["EditorCore", "EditorUI"],
+                path: "Extensions/QuickLook", exclude: ["Info.plist", "Preview.entitlements"],
+                resources: [.process("Resources")]),
+        .testTarget(name: "QuickLookControllerTests", dependencies: ["QuickLookController", "EditorCore"]),
         .testTarget(name: "EditorCoreTests", dependencies: ["EditorCore"]),
         .testTarget(name: "EditorAppTests", dependencies: ["EditorApp", "EditorCore", "EditorUI"])
     ],
