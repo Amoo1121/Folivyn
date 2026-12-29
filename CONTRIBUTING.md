@@ -18,4 +18,4 @@ These contribution requirements govern what this repository accepts; they do not
 
 Describe the behavior changed and how it was checked. For Swift changes, follow the test and build commands in the [README](README.md). Use small, non-sensitive examples for file-handling bugs.
 
-The [source provenance review](docs/source-provenance-review.md) records the scope and limitations of the initial repository audit.
+The [source provenance review](docs/source-provenance-review.md) records the scope and limitations of the initial audit and subsequent reviews.

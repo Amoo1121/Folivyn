@@ -1,17 +1,48 @@
 # Source provenance review
 
+## Follow-up review, 2026-12-30
+
+At `420012e`, the repository contained 142 tracked files, all text, and
+92 commits without merges or submodules. The inventory included 52
+production Swift files across the editor, shared modules and extension
+(10,045 lines), and 51 test files (10,581 Swift lines). Counts exclude
+support scripts and the package manifest. The initial record below
+applies only to the much smaller October snapshot.
+
+- Reviewed the file inventory and history, the source changes, external
+  source markers, imports, manifest, resource directories, packaging
+  scripts and the generated local application. The SwiftPM manifest and
+  workspace list no external dependencies, artifacts or prebuilt packages.
+- Swift code in the editor and extension imports the project's own targets
+  and Apple platform modules. Scanners, text models, test inputs and
+  file-handling logic were implemented for this repository. No external
+  code, language grammars, themes, media, fonts or binary libraries were
+  added. The generated test files stay outside the tracked tree.
+- The application and preview executable link to system libraries only.
+  Localized string tables, extension metadata and the repository's MIT
+  license ship in the [verified bundle](native-validation.md). Standard
+  property list declarations name the Apple DTD. Test URL strings such
+  as `example.invalid` exercise rejection or tokenization.
+- The review found no indication of unattributed third-party implementation
+  or media. No external similarity service received the source. These
+  checks cannot establish the independent origin of every historical line
+  or guarantee worldwide rights clearance. Recheck new contributions and
+  third-party material under [the contribution policy](../CONTRIBUTING.md).
+
+## Original review
+
 Date: 2026-10-26
 
 Reviewed revision: `d44b57d8b01d7c3b1866b3ba012ce208ba7c3eef`
 
-## Result
+### Result
 
 The review found no indication of uncredited third-party implementation code or
 third-party media in the reviewed repository or inspected application bundle.
 This is a finding within the scope below, not proof that every line is unique or
 a guarantee of legal clearance.
 
-## Scope and evidence
+### Scope and evidence
 
 Two agents separately performed read-only reviews of the application and its
 resources, and of the core implementation and tests. The review also covered
@@ -38,7 +69,7 @@ documentation references, and the built application's linked libraries.
   Scintilla, STTextView, CodeEdit, and tree-sitter. These are research references;
   those editor libraries and parsing packages are not integrated in this revision.
 
-## Limits
+### Limits
 
 A small number of exact searches for distinctive source phrases and identifier
 combinations did not identify a matching external implementation. Search results
