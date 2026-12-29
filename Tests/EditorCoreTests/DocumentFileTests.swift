@@ -102,6 +102,34 @@ final class DocumentFileTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: url), input)
     }
 
+    func testUTF16BoundaryUnitsAndNoncharactersRoundTripInBothByteOrders() throws {
+        let values: [UInt32] = [0, 0x7F, 0x80, 0xD7FF, 0xE000, 0xFEFF, 0xFFFE, 0xFFFF, 0x10000, 0x10FFFF]
+        let text = String(String.UnicodeScalarView(values.compactMap(Unicode.Scalar.init)))
+        let units: [UInt16] = [0, 0x7F, 0x80, 0xD7FF, 0xE000, 0xFEFF, 0xFFFE, 0xFFFF, 0xD800, 0xDC00, 0xDBFF, 0xDFFF]
+        for encoding in [TextFileEncoding.utf16LittleEndianBOM, .utf16BigEndianBOM] {
+            let url = directory.appendingPathComponent(encoding.rawValue)
+            func bytes(_ units: [UInt16]) -> Data {
+                var result = encoding.byteOrderMark
+                for unit in units {
+                    let pair = [UInt8(unit >> 8), UInt8(truncatingIfNeeded: unit)]
+                    result.append(contentsOf: encoding == .utf16BigEndianBOM ? pair : pair.reversed())
+                }
+                return result
+            }
+            _ = try DocumentFile.save(text, to: url, encoding: encoding)
+            XCTAssertEqual(try Data(contentsOf: url), bytes(units))
+            XCTAssertEqual(Array(try DocumentFile.read(url).text.utf16), units)
+            for bad: [UInt16] in [[0xDBFF], [0xDFFF], [0xDBFF, 0xD800], [0xD800, 0xE000], [0xDC00, 0xD800]] {
+                try bytes(units + bad).write(to: url)
+                XCTAssertThrowsError(try DocumentFile.read(url)) {
+                    XCTAssertEqual($0 as? DocumentFileError, .invalidTextEncoding)
+                }
+            }
+            try (bytes(units) + Data([0x41])).write(to: url)
+            XCTAssertThrowsError(try DocumentFile.read(url))
+        }
+    }
+
     func testEmptyFilesAndBOMOnlyFilesRoundTrip() throws {
         for encoding in TextFileEncoding.allCases {
             let url = directory.appendingPathComponent("empty-\(encoding.rawValue)")

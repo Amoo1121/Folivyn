@@ -185,3 +185,29 @@ The production cap is 16,000 spans to leave time for layout and other UI
 work. The scanner stops on the first excess span. The source remains
 plain and a current tab reports the limit. A new edit can re-enable
 coloring. The same budget applies to the app and preview extension.
+
+## Full document encoding and decoding
+
+`EditorPerformanceChecks.testFileIO` uses an exact 10 MiB local file per
+encoding, warm cache, Release and 30 trials on the same M4. UTF-8 uses
+ASCII. The UTF-16 variants include Chinese and supplementary scalars.
+Times are in milliseconds. Read includes the strict decode and digest.
+Unchanged Save includes encoding, reading and checking the original, and
+the output digest. It skips physical replacement when the bytes match.
+These figures exclude the window, file chooser and storage latency of a
+changed write.
+
+| Operation | Before P50 | Before P95 | After P50 | After P95 | After max |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| UTF-8 read | 4.439 | 4.473 | 4.696 | 4.780 | 5.122 |
+| UTF-8 unchanged save | 7.372 | 8.296 | 7.368 | 7.542 | 8.845 |
+| UTF-16 LE read | 299.536 | 312.172 | 33.769 | 35.273 | 35.938 |
+| UTF-16 LE unchanged save | 232.525 | 307.863 | 11.525 | 12.536 | 13.342 |
+| UTF-16 BE read | 303.280 | 340.559 | 34.781 | 35.880 | 35.945 |
+| UTF-16 BE unchanged save | 243.530 | 258.633 | 12.561 | 13.475 | 14.445 |
+
+The baseline uses production code at `071a1c1`. The second run includes the
+[leading character fix](text-conversion-validation.md) and bulk UTF-16
+conversion via the system codec. An odd trailing byte is rejected before
+decoding. Both endiannesses must reproduce every input byte. Tests include
+unpaired surrogates, U+0000, U+FEFF, noncharacters and U+10FFFF.

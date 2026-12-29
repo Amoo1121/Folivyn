@@ -181,7 +181,7 @@ public enum DocumentFile {
         guard byteCount <= maximumReadBytes else {
             throw DocumentFileError.tooLarge(actualBytes: Int64(byteCount), limitBytes: maximumReadBytes)
         }
-        let data = encode(text, encoding: encoding)
+        let data = try encode(text, encoding: encoding)
 
         let existingAttributes = try attributesIfPresent(target)
         if let attributes = existingAttributes {
@@ -321,10 +321,10 @@ public enum DocumentFile {
         // signature. Prefer the explicitly supported UTF-16 representation;
         // every accepted byte sequence must survive an unchanged save exactly.
         if data.starts(with: [0xFF, 0xFE]) {
-            return (try decodeUTF16(Array(data.dropFirst(2)), littleEndian: true), .utf16LittleEndianBOM)
+            return (try decodeUTF16(data.dropFirst(2), using: .utf16LittleEndian), .utf16LittleEndianBOM)
         }
         if data.starts(with: [0xFE, 0xFF]) {
-            return (try decodeUTF16(Array(data.dropFirst(2)), littleEndian: false), .utf16BigEndianBOM)
+            return (try decodeUTF16(data.dropFirst(2), using: .utf16BigEndian), .utf16BigEndianBOM)
         }
         let hasBOM = data.starts(with: [0xEF, 0xBB, 0xBF])
         let payload = data.dropFirst(hasBOM ? 3 : 0)
@@ -337,49 +337,31 @@ public enum DocumentFile {
         return (text, hasBOM ? .utf8BOM : .utf8)
     }
 
-    private static func decodeUTF16(_ bytes: [UInt8], littleEndian: Bool) throws -> String {
-        guard bytes.count.isMultiple(of: 2) else { throw DocumentFileError.invalidTextEncoding }
-        var units = [UInt16]()
-        units.reserveCapacity(bytes.count / 2)
-        for index in stride(from: 0, to: bytes.count, by: 2) {
-            let first = UInt16(bytes[index])
-            let second = UInt16(bytes[index + 1])
-            units.append(littleEndian ? first | (second << 8) : (first << 8) | second)
+    private static func decodeUTF16(_ payload: Data, using codec: String.Encoding) throws -> String {
+        // Foundation can ignore an odd trailing byte. Reject that explicitly
+        // and require a byte-exact round trip, including noncharacters and
+        // leading U+FEFF in the payload. Never guess endianness here.
+        guard payload.count.isMultiple(of: 2),
+              let text = String(data: payload, encoding: codec),
+              text.data(using: codec, allowLossyConversion: false) == payload else {
+            throw DocumentFileError.invalidTextEncoding
         }
-        // String(decoding:as:) repairs invalid sequences, so validate surrogates first.
-        var index = 0
-        while index < units.count {
-            let unit = units[index]
-            if (0xD800...0xDBFF).contains(unit) {
-                guard index + 1 < units.count, (0xDC00...0xDFFF).contains(units[index + 1]) else {
-                    throw DocumentFileError.invalidTextEncoding
-                }
-                index += 2
-            } else {
-                guard !(0xDC00...0xDFFF).contains(unit) else { throw DocumentFileError.invalidTextEncoding }
-                index += 1
-            }
-        }
-        return String(decoding: units, as: UTF16.self)
+        return text
     }
 
-    private static func encode(_ text: String, encoding: TextFileEncoding) -> Data {
+    private static func encode(_ text: String, encoding: TextFileEncoding) throws -> Data {
         switch encoding {
         case .utf8:
             return Data(text.utf8)
         case .utf8BOM:
             return encoding.byteOrderMark + Data(text.utf8)
         case .utf16LittleEndianBOM, .utf16BigEndianBOM:
-            let littleEndian = encoding == .utf16LittleEndianBOM
-            var data = encoding.byteOrderMark
-            data.reserveCapacity(2 + text.utf16.count * 2)
-            for unit in text.utf16 {
-                let low = UInt8(truncatingIfNeeded: unit)
-                let high = UInt8(truncatingIfNeeded: unit >> 8)
-                data.append(littleEndian ? low : high)
-                data.append(littleEndian ? high : low)
+            let codec: String.Encoding = encoding == .utf16LittleEndianBOM ? .utf16LittleEndian : .utf16BigEndian
+            guard let payload = text.data(using: codec, allowLossyConversion: false),
+                  payload.count == text.utf16.count * 2 else {
+                throw DocumentFileError.invalidTextEncoding
             }
-            return data
+            return encoding.byteOrderMark + payload
         }
     }
 }

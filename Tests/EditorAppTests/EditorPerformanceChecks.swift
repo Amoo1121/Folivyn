@@ -36,6 +36,32 @@ final class EditorPerformanceChecks: XCTestCase {
         report(name, durations)
     }
 
+    func testFileIO() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let limit = DocumentFile.maximumReadBytes
+        for encoding in [TextFileEncoding.utf8, .utf16LittleEndianBOM, .utf16BigEndianBOM] {
+            let file = folder.appendingPathComponent(encoding.rawValue)
+            let units = encoding == .utf8 ? limit : (limit - 2) / 2
+            let text = String(repeating: encoding == .utf8 ? "abc\n" : "中🦊\n", count: units / 4)
+                + String(repeating: "x", count: units % 4)
+            let first = try DocumentFile.save(text, to: file, encoding: encoding)
+            XCTAssertEqual(first.diskSnapshot.byteCount, limit)
+            // Save to the same path. This includes output encoding, input
+            // validation and both digests, without 90 repeated disk writes.
+            try sample("unchanged-save-\(encoding.rawValue)") { _ in
+                let saved = try DocumentFile.save(text, to: file, encoding: encoding, expectedSnapshot: first.diskSnapshot)
+                XCTAssertEqual(saved.diskSnapshot, first.diskSnapshot)
+            }
+            try sample("read-\(encoding.rawValue)") { _ in
+                let loaded = try DocumentFile.read(file)
+                XCTAssertEqual(loaded.diskSnapshot, first.diskSnapshot)
+            }
+            XCTAssertTrue(try DocumentFile.read(file).text.utf16.elementsEqual(text.utf16))
+        }
+    }
+
     func testOpenAndDraw() async throws {
         _ = NSApplication.shared
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 640),
