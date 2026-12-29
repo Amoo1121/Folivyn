@@ -1,4 +1,5 @@
 import AppKit
+import EditorCore
 
 enum FileDropError: Error, Equatable {
     case noFiles
@@ -15,11 +16,7 @@ enum FileDropURLs {
     static let maximumFileCount = 32
 
     static func canonicalLocalURL(_ url: URL) -> URL? {
-        guard url.isFileURL, url.path.hasPrefix("/"),
-              url.host == nil || url.host == "" || url.host?.lowercased() == "localhost",
-              url.user == nil, url.password == nil, url.port == nil,
-              url.query == nil, url.fragment == nil else { return nil }
-        return url.standardizedFileURL.resolvingSymlinksInPath()
+        try? LocalDocumentURL.resolve(url)
     }
 
     static func validate(_ urls: [URL], limit: Int = maximumFileCount) throws -> [URL] {

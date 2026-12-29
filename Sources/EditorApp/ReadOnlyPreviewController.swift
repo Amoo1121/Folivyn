@@ -147,13 +147,13 @@ final class ReadOnlyPreviewController: NSViewController {
         textView.string = ""
         errorMessage.stringValue = ""
         errorMessage.isHidden = true
-        openButton.isEnabled = url.isFileURL
+        openButton.isEnabled = LocalDocumentURL.accepts(url)
         state = .loading
         setStatus(strings.loading)
 
         let read = reader
         let task = Task.detached(priority: .userInitiated) {
-            guard url.isFileURL else {
+            guard LocalDocumentURL.accepts(url) else {
                 return ReadResult(result: .failure(DocumentFileError.invalidURL(url)), byteCount: nil)
             }
             if Task.isCancelled {
@@ -231,7 +231,7 @@ final class ReadOnlyPreviewController: NSViewController {
     }
 
     @objc func openWithSystem() {
-        guard let fileURL, fileURL.isFileURL else { return }
+        guard let fileURL, LocalDocumentURL.accepts(fileURL) else { return }
         // Only explicit user action invokes the host. This controller never
         // resolves an application, opens a URL, or executes file contents.
         onOpenWithSystem(fileURL)

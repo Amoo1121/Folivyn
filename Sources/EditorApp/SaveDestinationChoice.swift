@@ -9,14 +9,12 @@ struct SaveDestinationChoice {
     let expectedSnapshot: DiskSnapshot?
 
     init(capturing url: URL) throws {
-        guard url.isFileURL else { throw DocumentFileError.invalidURL(url) }
-        self.url = url.standardizedFileURL.resolvingSymlinksInPath()
+        self.url = try LocalDocumentURL.resolve(url)
         expectedSnapshot = try DocumentFile.snapshotIfPresent(self.url)
     }
 
     func validated(for selectedURL: URL) throws -> Self {
-        guard selectedURL.isFileURL else { throw DocumentFileError.invalidURL(selectedURL) }
-        let selected = selectedURL.standardizedFileURL.resolvingSymlinksInPath()
+        let selected = try LocalDocumentURL.resolve(selectedURL)
         guard selected == url else { throw DocumentFileError.externalConflict(selected) }
         return self
     }

@@ -177,6 +177,11 @@ final class ReadOnlyPreviewControllerTests: XCTestCase {
         XCTAssertNil(controller.sourceByteCount)
         controller.openWithSystem()
         XCTAssertFalse(try XCTUnwrap(descendants(controller.view).compactMap { $0 as? NSButton }.first).isEnabled)
+        await controller.load(url: try XCTUnwrap(URL(string: "file://remote.invalid" + url.path(percentEncoded: true))))
+        XCTAssertEqual(controller.state, .unavailable)
+        XCTAssertNil(controller.sourceByteCount)
+        controller.openWithSystem()
+        XCTAssertFalse(try XCTUnwrap(descendants(controller.view).compactMap { $0 as? NSButton }.first).isEnabled)
     }
 
     @MainActor

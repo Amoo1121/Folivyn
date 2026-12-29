@@ -46,8 +46,7 @@ public enum TextPreview {
     ) throws -> LoadedTextPreview {
         precondition(byteLimit > 0 && byteLimit <= Int.max - 7 && lineLimit > 0)
         try checkCancellation(isCancelled)
-        guard url.isFileURL else { throw DocumentFileError.invalidURL(url) }
-        let target = url.standardizedFileURL.resolvingSymlinksInPath()
+        let target = try LocalDocumentURL.resolve(url)
         let (bytes, size) = try readPrefix(target, limit: byteLimit + 7, isCancelled: isCancelled)
         try checkCancellation(isCancelled)
         let decoded: (text: String, encoding: TextFileEncoding, truncated: Bool)

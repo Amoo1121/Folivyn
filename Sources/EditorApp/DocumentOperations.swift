@@ -29,7 +29,7 @@ enum DocumentOperations {
         guard isReady(session), sessions.contains(where: { $0 === session }) else {
             throw DocumentOperationError.busy
         }
-        let canonical = request.url.standardizedFileURL.resolvingSymlinksInPath()
+        let canonical = try LocalDocumentURL.resolve(request.url)
         guard canonical == request.url else { throw DocumentFileError.externalConflict(request.url) }
         if let other = sessions.first(where: { $0 !== session && $0.documentURL == canonical }) {
             throw DocumentOperationError.openDestination(other.name)

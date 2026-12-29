@@ -111,7 +111,7 @@ public enum DocumentFile {
     /// descriptor validation without adding a public testing API.
     static func read(_ url: URL, beforeOpen: (() throws -> Void)?,
                      afterValidation: (() throws -> Void)? = nil) throws -> LoadedTextFile {
-        let target = try canonicalURL(url)
+        let target = try LocalDocumentURL.resolve(url)
         let data = try readBytes(target, beforeOpen: beforeOpen, afterValidation: afterValidation)
         let decoded = try decode(data)
         return LoadedTextFile(
@@ -126,7 +126,7 @@ public enum DocumentFile {
     /// Uses the same bounded regular-file read as Open. Absence remains an
     /// explicit expectation; callers must not reinterpret it as overwrite consent.
     public static func snapshotIfPresent(_ url: URL) throws -> DiskSnapshot? {
-        let target = try canonicalURL(url)
+        let target = try LocalDocumentURL.resolve(url)
         do {
             return DiskSnapshot(try readBytes(target), at: target)
         } catch DocumentFileError.fileNotFound {
@@ -161,7 +161,7 @@ public enum DocumentFile {
         beforeNewFilePublish: (() throws -> Void)?,
         beforeReplacement: (() throws -> Void)? = nil
     ) throws -> LoadedTextFile {
-        let target = try canonicalURL(url)
+        let target = try LocalDocumentURL.resolve(url)
         if let expectedSnapshot, expectedSnapshot.destination != target {
             throw DocumentFileError.externalConflict(url)
         }
@@ -218,12 +218,12 @@ public enum DocumentFile {
     /// Writes all text to a new file even if it exceeds the editor's read limit.
     /// The destination is never used as a baseline for the editable document.
     public static func exportCopy(_ text: String, to url: URL, encoding: TextFileEncoding) throws {
-        guard url.isFileURL, !url.hasDirectoryPath, !url.lastPathComponent.isEmpty else {
+        guard LocalDocumentURL.accepts(url), !url.hasDirectoryPath, !url.lastPathComponent.isEmpty else {
             throw DocumentFileError.invalidURL(url)
         }
         // Resolve the directory only. Exclusive publication must reject a link
         // at the final name, including a dangling link to a missing destination.
-        let parent = try canonicalURL(url.deletingLastPathComponent())
+        let parent = try LocalDocumentURL.resolve(url.deletingLastPathComponent())
         let target = parent.appendingPathComponent(url.lastPathComponent, isDirectory: false)
         guard try attributesIfPresent(target) == nil else { throw DocumentFileError.externalConflict(target) }
         do {
@@ -235,11 +235,6 @@ public enum DocumentFile {
         } catch {
             throw DocumentFileError.saveFailed(target, reason: error.localizedDescription)
         }
-    }
-
-    private static func canonicalURL(_ url: URL) throws -> URL {
-        guard url.isFileURL else { throw DocumentFileError.invalidURL(url) }
-        return url.standardizedFileURL.resolvingSymlinksInPath()
     }
 
     private static func attributesIfPresent(_ url: URL) throws -> [FileAttributeKey: Any]? {

@@ -32,6 +32,7 @@ final class FileOpenSupportTests: XCTestCase {
 
     func testRemoteRelativeAndAmbiguousURLsAreRefusedBeforeFileLookup() throws {
         for value in ["https://example.invalid/code.py", "file://remote.example/tmp/code.py", "file:relative.py",
+                      "file:///tmp/a%2Fb", "file:///tmp/a%00b", "file:///tmp/%FF",
                       "file:///tmp/code.py?query=yes", "file:///tmp/code.py#fragment", "file://user@localhost/tmp/code.py"] {
             let url = try XCTUnwrap(URL(string: value))
             XCTAssertNil(FileDropURLs.canonicalLocalURL(url), value)
