@@ -8,6 +8,16 @@
 "action.open" = "Open…";
 "action.save" = "Save";
 "action.save_as" = "Save As…";
+"action.export_copy" = "Export a Copy…";
+"action.export" = "Export";
+"export.message" = "Choose a new filename. Export writes the complete text and keeps the current tab unchanged.";
+"export.filename" = "%@ copy";
+"export.progress" = "Exporting a copy…";
+"export.new_name" = "Choose a new name. Export cannot replace an existing file or use the path of an open tab.";
+"export.complete" = "Exported “%@”";
+"export.unchanged" = "The original tab and its save status are unchanged. Files over %ld MiB open in read-only preview.";
+"export.over_limit" = "This edit exceeds the %ld MiB save limit";
+"export.over_limit_message" = "Your changes are still in this tab. Export the complete text to a new file, or cancel to continue editing. Exporting keeps this tab open.";
 "action.reload_from_disk" = "Reload from Disk";
 "action.reload" = "Reload";
 "action.close_tab" = "Close Tab";

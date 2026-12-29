@@ -6,15 +6,29 @@ import EditorUI
 /// decides whether the resulting document becomes the tab's baseline.
 @MainActor
 enum DocumentSavePanel {
-    enum Purpose { case save, reloadCopy }
+    enum Purpose { case save, reloadCopy, export }
+
+    static func copyName(_ original: String) -> String {
+        let name = original as NSString
+        let base = L10n.format(.exportName, name.deletingPathExtension)
+        return name.pathExtension.isEmpty ? base : base + "." + name.pathExtension
+    }
 
     static func choose(for session: EditorSession, purpose: Purpose, encoding: TextFileEncoding) throws -> SaveRequest? {
         let panel = NSSavePanel()
         let destinationDelegate = SaveDestinationPanelDelegate()
-        panel.delegate = destinationDelegate
-        panel.nameFieldStringValue = session.file?.url.lastPathComponent ?? (session.recoveryOriginPath != nil ? session.name : "Untitled.txt")
+        if purpose != .export { panel.delegate = destinationDelegate }
+        let name = session.file?.url.lastPathComponent ?? (session.recoveryOriginPath != nil ? session.name : "Untitled.txt")
+        panel.nameFieldStringValue = purpose == .save ? name : copyName(name)
         panel.directoryURL = session.file?.url.deletingLastPathComponent()
-        panel.title = purpose == .reloadCopy ? L10n.text(.saveCopyTitle) : L10n.text(.saveTitle)
+        switch purpose {
+        case .save: panel.title = L10n.text(.saveTitle)
+        case .reloadCopy: panel.title = L10n.text(.saveCopyTitle)
+        case .export:
+            panel.title = L10n.text(.exportCopy)
+            panel.message = L10n.text(.exportMessage)
+            panel.prompt = L10n.text(.exportPrompt)
+        }
         let encodingPicker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 220, height: 28), pullsDown: false)
         encodingPicker.addItems(withTitles: TextFileEncoding.allCases.map(\.displayName))
         encodingPicker.selectItem(at: TextFileEncoding.allCases.firstIndex(of: encoding) ?? 0)
@@ -34,8 +48,13 @@ enum DocumentSavePanel {
         panel.accessoryView = accessory
         guard panel.runModal() == .OK, let url = panel.url,
               TextFileEncoding.allCases.indices.contains(encodingPicker.indexOfSelectedItem) else { return nil }
+        let selected = TextFileEncoding.allCases[encodingPicker.indexOfSelectedItem]
+        if purpose == .export {
+            // Never resolve a link in the filename or adopt overwrite consent
+            // from a native Replace prompt. The writer enforces a new name.
+            return SaveRequest(url: url.standardizedFileURL, encoding: selected, expectedSnapshot: nil)
+        }
         let destination = try destinationDelegate.choice(for: url)
-        return SaveRequest(url: destination.url, encoding: TextFileEncoding.allCases[encodingPicker.indexOfSelectedItem],
-                           expectedSnapshot: destination.expectedSnapshot)
+        return SaveRequest(url: destination.url, encoding: selected, expectedSnapshot: destination.expectedSnapshot)
     }
 }

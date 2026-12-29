@@ -1,5 +1,26 @@
 # Save destination consent and race validation
 
+## Exporting edits beyond the normal save limit
+
+2026-12-30, Apple M4, macOS 26.5.1, Release build with networking denied.
+In English, inserting `1` before the first character of the 10 MiB Python
+sample triggered an export offer on Save. Cancel preserved the edit. Close
+Tab → Save → Export a Copy wrote exactly 10,485,761 bytes. The result
+matched `1` followed by every original byte (SHA-256
+`62bb62a197ab05c49390fd4dc08d6f12a99e8436e35f5e200a6bf6fccd2b8210`).
+The original hash was unchanged. The tab stayed open with its dirty marker.
+Undo restored the unmodified state.
+
+In Simplified Chinese, reopening the copy showed a partial read-only preview,
+the correct first line and full size. Save, Save As and Export were disabled.
+Export of the small UTF-16 BE fixture retained the BOM, CRLF and mixed
+Unicode byte for byte. The suggested name used a localized suffix before
+the extension. The original tab remained clean with its original URL.
+
+The writer checks cancellation before publication. The copy always uses
+exclusive creation, even if the save panel offered Replace. Completion of
+an export never commits a pending reload, close or quit.
+
 ## Redirected path retest on 2026-12-30
 
 Two regression tests reproduced a missed change notification and a write

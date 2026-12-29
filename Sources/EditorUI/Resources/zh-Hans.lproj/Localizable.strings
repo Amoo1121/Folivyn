@@ -8,6 +8,16 @@
 "action.open" = "打开…";
 "action.save" = "保存";
 "action.save_as" = "另存为…";
+"action.export_copy" = "导出副本…";
+"action.export" = "导出";
+"export.message" = "请选择新文件名。导出会写入完整正文，并保留当前标签的状态。";
+"export.filename" = "%@ 副本";
+"export.progress" = "正在导出副本…";
+"export.new_name" = "请使用新文件名。导出不能覆盖现有文件，也不能占用已打开标签的路径。";
+"export.complete" = "已导出“%@”";
+"export.unchanged" = "原标签及其保存状态未变。超过 %ld MiB 的文件将以只读预览方式打开。";
+"export.over_limit" = "修改后的文件超过了 %ld MiB 的保存上限";
+"export.over_limit_message" = "修改仍保留在当前标签。你可以把完整正文导出到新文件，或取消并继续编辑。导出后此标签仍会保留。";
 "action.reload_from_disk" = "从磁盘重新加载";
 "action.reload" = "重新加载";
 "action.close_tab" = "关闭标签";

@@ -87,6 +87,12 @@ and UTF-16 LE/BE BOM. The default preserves the document's encoding. Ordinary
 Save keeps that encoding; cancelling a panel changes neither the document nor
 the file. Encoding selection does not normalize line endings.
 
+Choose **File → Export a Copy…** to write all the text to a new filename
+without changing the current tab, undo history or save status. If an edit or
+encoding conversion exceeds the 10 MiB save limit, the same action is
+available from the warning. Oversized copies reopen in read-only preview.
+An incomplete preview can never be exported as the full document.
+
 ### Draft recovery
 
 Unsaved text is snapshotted locally after about 750 ms without an edit, with a

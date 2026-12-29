@@ -124,6 +124,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         file.addItem(.separator())
         addAction(L10n.text(.save), #selector(saveDocument), "s", to: file)
         addAction(L10n.text(.saveAs), #selector(saveDocumentAs), "s", modifiers: [.command, .shift], to: file)
+        addAction(L10n.text(.exportCopy), #selector(exportCopy), "", to: file)
         addAction(L10n.text(.reloadFromDisk), #selector(reloadDocument), "r", to: file)
         file.addItem(.separator())
         addAction(L10n.text(.closeTab), #selector(closeTab), "w", to: file)
@@ -219,7 +220,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
             }
             return true
         }
-        if [#selector(saveDocument), #selector(saveDocumentAs)].contains(item.action) {
+        if [#selector(saveDocument), #selector(saveDocumentAs), #selector(exportCopy)].contains(item.action) {
             return current.map(DocumentOperations.isReady) ?? false
         }
         if item.action == #selector(reloadDocument) {
@@ -480,6 +481,32 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     @objc private func saveDocument() { if let session = current { _ = save(session, saveAs: false) } }
     @objc private func saveDocumentAs() { if let session = current { _ = save(session, saveAs: true) } }
+    @objc private func exportCopy() {
+        guard let session = current else { return }
+        export(session, encoding: session.saveEncoding)
+    }
+
+    private func export(_ session: EditorSession, encoding: TextFileEncoding) {
+        guard window.attachedSheet == nil, DocumentOperations.isReady(session) else { return }
+        do {
+            guard let choice = try DocumentSavePanel.choose(for: session, purpose: .export, encoding: encoding) else { return }
+            let export = try DocumentOperations.prepareExport(choice, for: session, among: sessions)
+            ExportController(window: window).run(export)
+        } catch DocumentOperationError.busy {
+            return
+        } catch is DocumentOperationError, DocumentFileError.externalConflict {
+            showMessage(L10n.text(.copyLocationTitle), L10n.text(.exportNewName))
+        } catch { showError(error) }
+    }
+
+    private func offerExport(_ session: EditorSession, encoding: TextFileEncoding) {
+        let alert = NSAlert()
+        alert.messageText = L10n.format(.exportOverLimit, DocumentFile.maximumReadBytes / 1_024 / 1_024)
+        alert.informativeText = L10n.text(.exportOverLimitMessage)
+        alert.addButton(withTitle: L10n.text(.cancel))
+        alert.addButton(withTitle: L10n.text(.exportCopy))
+        if alert.runModal() == .alertSecondButtonReturn { export(session, encoding: encoding) }
+    }
 
     private func save(_ session: EditorSession, saveAs: Bool) -> Bool {
         guard window.attachedSheet == nil, DocumentOperations.isReady(session) else { return false }
@@ -514,6 +541,10 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
                 return false
             } catch DocumentOperationError.busy {
                 return false
+            } catch DocumentFileError.tooLarge {
+                offerExport(session, encoding: encoding)
+                // Even a successful export must cancel any pending close or quit.
+                return false
             } catch { showError(error); return false }
         }
     }
@@ -532,10 +563,15 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
             switch alert.runModal() {
             case .alertSecondButtonReturn: break
             case .alertThirdButtonReturn:
+                var encoding = session.saveEncoding
                 do {
                     guard let copy = try DocumentSavePanel.choose(for: session, purpose: .reloadCopy,
                                                                   encoding: session.saveEncoding) else { return }
+                    encoding = copy.encoding
                     try DocumentOperations.save(copy, for: session, among: sessions, copy: true)
+                } catch DocumentFileError.tooLarge {
+                    offerExport(session, encoding: encoding)
+                    return
                 } catch is DocumentOperationError {
                     showMessage(L10n.text(.copyLocationTitle), L10n.text(.copyLocationMessage))
                     return

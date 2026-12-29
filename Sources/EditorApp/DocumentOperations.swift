@@ -58,4 +58,23 @@ enum DocumentOperations {
             throw DocumentFileError.externalConflict(url)
         }
     }
+
+    /// No result of an export can be mistaken for an accepted save. Capture
+    /// immutable source text before leaving the main actor.
+    static func prepareExport(_ request: SaveRequest, for session: EditorSession,
+                              among sessions: [EditorSession]) throws -> DocumentExport {
+        guard request.expectedSnapshot == nil else { throw DocumentFileError.externalConflict(request.url) }
+        let checked = try validate(request, for: session, among: sessions, copy: true)
+        return DocumentExport(text: session.textView.string, url: checked.url, encoding: checked.encoding)
+    }
+}
+
+struct DocumentExport: Sendable {
+    let text: String
+    let url: URL
+    let encoding: TextFileEncoding
+
+    func write() throws {
+        try DocumentFile.exportCopy(text, to: url, encoding: encoding)
+    }
 }

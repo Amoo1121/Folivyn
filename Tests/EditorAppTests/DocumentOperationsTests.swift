@@ -98,6 +98,56 @@ final class DocumentOperationsTests: XCTestCase {
     }
 
     @MainActor
+    func testExportIsAnIndependentSnapshotWithNoSaveSideEffects() async throws {
+        let session = try editedSession()
+        defer { session.detach() }
+        let source = try XCTUnwrap(session.file)
+        let originalRevision = session.revision
+        let request = SaveRequest(url: folder.appendingPathComponent("export.txt"), encoding: .utf16LittleEndianBOM,
+                                  expectedSnapshot: nil)
+        let export = try DocumentOperations.prepareExport(request, for: session, among: [session])
+        try await Task.detached { try export.write() }.value
+        XCTAssertEqual(session.revision, originalRevision)
+        XCTAssertEqual(session.file?.url, source.url)
+        XCTAssertEqual(session.saveEncoding, .utf8)
+        XCTAssertEqual(session.recoveryContent?.text, "draft first")
+        XCTAssertTrue(session.dirty)
+        session.undoStack.undo()
+        XCTAssertFalse(session.dirty)
+        XCTAssertEqual(session.textView.string, "first")
+        XCTAssertEqual(try DocumentFile.read(source.url).text, "first")
+        let exported = try DocumentFile.read(request.url)
+        XCTAssertEqual(exported.text, "draft first")
+        XCTAssertEqual(exported.encoding, .utf16LittleEndianBOM)
+    }
+
+    @MainActor
+    func testExportRejectsReplacementConsentPreviewAndDeletedSourceNames() async throws {
+        let session = try editedSession()
+        let original = try XCTUnwrap(session.file)
+        let preview = EditorSession(readOnlyURL: folder.appendingPathComponent("preview"))
+        defer { session.detach(); preview.detach() }
+        let tabs = [session, preview]
+        let other = SaveRequest(url: folder.appendingPathComponent("other"), encoding: .utf8,
+                                expectedSnapshot: original.diskSnapshot)
+        XCTAssertThrowsError(try DocumentOperations.prepareExport(other, for: session, among: tabs))
+        try FileManager.default.removeItem(at: original.url)
+        for url in [original.url, try XCTUnwrap(preview.documentURL)] {
+            let request = SaveRequest(url: url, encoding: .utf8, expectedSnapshot: nil)
+            XCTAssertThrowsError(try DocumentOperations.prepareExport(request, for: session, among: tabs))
+            XCTAssertThrowsError(try DocumentOperations.prepareExport(request, for: preview, among: tabs))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        }
+        XCTAssertTrue(session.dirty)
+        XCTAssertTrue(session.undoStack.canUndo)
+        for name in ["report.csv", "notes.backup.txt", ".env", "README", "稿件.文本"] {
+            let copy = DocumentSavePanel.copyName(name)
+            XCTAssertNotEqual(copy, name)
+            XCTAssertEqual((copy as NSString).pathExtension, (name as NSString).pathExtension)
+        }
+    }
+
+    @MainActor
     func testPreviewClosedPendingAndComposingSessionsNeverWrite() async throws {
         let session = try editedSession()
         let preview = EditorSession(readOnlyURL: try XCTUnwrap(session.documentURL))
