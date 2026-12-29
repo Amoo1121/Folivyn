@@ -3,6 +3,24 @@
 Dates: 2026-11-03 and 2026-11-04. Environment: Apple Silicon, macOS 26.5.1, Xcode 26.6.
 Status: integrated with the scoped evidence below; complete V1 acceptance remains open.
 
+## Window state, December 30
+
+A network-denied Release restored one generated JSON draft as the sole
+tab. It showed a singular recovery message, a one-member object and two
+values. Source and Tree retained the Chinese text, emoji, CRLF and edited
+state. Reload was disabled for this independent draft.
+
+Opening two settings.toml files added alpha/src and beta/src to both
+the tab labels and the native window title. Command-2 selected alpha,
+including its source, path and enabled Reload button. After reloading
+and closing alpha, beta used the short title again. Only the draft
+required a quit decision. All three original files retained their bytes
+and no draft remained after explicitly declining to save the test copy.
+
+Window tests cover a 600-point-wide content view, control characters in
+names, read-only and editable actions, recovery warnings and receiving
+a second matching name while the active tab has unsaved edits.
+
 ## Queued opens, December 30
 
 Finder, Open, Recent and file drops feed one ordered queue. File resolution,

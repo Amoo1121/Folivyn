@@ -31,12 +31,16 @@ enum FileDisplay {
         return result
     }
 
-    static func singleLine(_ value: String) -> String {
-        let clean = String(value.unicodeScalars.map { scalar -> Character in
+    static func sanitized(_ value: String) -> String {
+        String(value.unicodeScalars.map { scalar -> Character in
             if scalar.properties.isBidiControl || scalar.properties.generalCategory == .control ||
                 CharacterSet.newlines.contains(scalar) { return " " }
             return Character(scalar)
         })
+    }
+
+    static func singleLine(_ value: String) -> String {
+        let clean = sanitized(value)
         if clean.count <= 160 { return clean }
         return String(clean.prefix(72)) + "…" + String(clean.suffix(87))
     }

@@ -18,11 +18,8 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     private var window: FolivynWindow!
     private let documents = DocumentTabs()
     private var tabs: NSTabView { documents.view }
-    private let status = NSTextField(labelWithString: "")
+    private var content: EditorWindowContent!
     private var sessions: [EditorSession] { documents.sessions }
-    private var reloadButton: NSButton!
-    private var saveButton: NSButton!
-    private let viewMode = NSSegmentedControl()
     private var mayTerminate = false
     private var terminationPending = false
     private var recoveryOperationPending = false
@@ -31,7 +28,6 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     private var recoveryGeneralIssue = false
     private var pendingBatches: [[URL]] = []
     private let opening = DocumentOpenQueue()
-    private let openingIndicator = NSProgressIndicator()
     private var recentFiles: RecentFilesCoordinator!
 
     private var current: EditorSession? { documents.current }
@@ -283,51 +279,9 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         window.canOpenDroppedFiles = { [weak self] in self?.current?.textView.hasMarkedText() != true }
         window.isReleasedWhenClosed = false
         window.center()
-        let content = window.contentView!
-        let toolbar = NSStackView()
-        toolbar.orientation = .horizontal
-        toolbar.spacing = 8
-        for (title, action) in [(L10n.text(.open), #selector(openDocument)), (L10n.text(.new), #selector(newDocument)),
-                                (L10n.text(.save), #selector(saveDocument)), (L10n.text(.reload), #selector(reloadDocument))] {
-            let button = NSButton(title: title, target: self, action: action)
-            button.bezelStyle = .rounded
-            toolbar.addArrangedSubview(button)
-            if action == #selector(reloadDocument) { reloadButton = button }
-            if action == #selector(saveDocument) { saveButton = button }
-        }
-        viewMode.segmentCount = 2
-        viewMode.trackingMode = .selectOne
-        viewMode.target = self
-        viewMode.action = #selector(changeViewMode)
-        viewMode.setAccessibilityIdentifier("document-view-mode")
-        toolbar.addArrangedSubview(viewMode)
-        openingIndicator.style = .spinning
-        openingIndicator.controlSize = .small
-        openingIndicator.isDisplayedWhenStopped = false
-        toolbar.addArrangedSubview(openingIndicator)
-        tabs.tabViewType = .topTabsBezelBorder
-        tabs.allowsTruncatedLabels = true
         tabs.delegate = self
-        status.font = .systemFont(ofSize: 11)
-        status.textColor = .secondaryLabelColor
-        status.lineBreakMode = .byTruncatingMiddle
-        for view in [toolbar, tabs, status] {
-            view.translatesAutoresizingMaskIntoConstraints = false
-            content.addSubview(view)
-        }
-        NSLayoutConstraint.activate([
-            toolbar.topAnchor.constraint(equalTo: content.topAnchor, constant: 10),
-            toolbar.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 14),
-            toolbar.heightAnchor.constraint(equalToConstant: 30),
-            tabs.topAnchor.constraint(equalTo: toolbar.bottomAnchor, constant: 8),
-            tabs.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 10),
-            tabs.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -10),
-            tabs.bottomAnchor.constraint(equalTo: status.topAnchor, constant: -7),
-            status.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 16),
-            status.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -16),
-            status.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -9),
-            status.heightAnchor.constraint(equalToConstant: 16)
-        ])
+        content = EditorWindowContent(tabs: tabs, target: self)
+        window.contentView = content
     }
 
     private func addSession(_ session: EditorSession, select: Bool = true, isLaunchTab: Bool = false) {
@@ -373,50 +327,11 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     private func refresh(_ changedSession: EditorSession? = nil) {
         guard let session = changedSession ?? current else { return }
-        let dirty = session.dirty
-        documents.update(session, dirty: dirty)
-        // Background work updates only its own tab, never the active window.
-        guard session === current else { return }
-        let title = L10n.format(.windowTitle, session.name, L10n.appName)
-        if window?.title != title { window?.title = title }
-        if window?.representedURL != session.documentURL { window?.representedURL = session.documentURL }
-        if window?.isDocumentEdited != dirty { window?.isDocumentEdited = dirty }
-        reloadButton?.isEnabled = session.documentURL != nil && session.reloadRequest == nil
-        saveButton?.isEnabled = !session.isReadOnly
-        viewMode.isHidden = session.presentation?.supportsStructure != true
-        viewMode.setLabel(L10n.text(.sourceView), forSegment: 0)
-        viewMode.setLabel(session.presentation?.structureTitle ?? "", forSegment: 1)
-        viewMode.selectedSegment = session.presentation?.showsStructure == true ? 1 : 0
-        if session.isReadOnly {
-            var parts = [L10n.text(.readOnlyPreview)]
-            if session.previewReason == .longLine { parts.append(L10n.text(.longLinePreview)) }
-            parts.append(session.documentURL?.path ?? "")
-            status.stringValue = parts.joined(separator: "  ·  ")
-            status.toolTip = status.stringValue
-            return
-        }
-        let encoding = session.importEncoding.map { $0.rawValue + " → " + session.saveEncoding.displayName }
-            ?? session.saveEncoding.displayName
-        var parts = [encoding, SyntaxHighlighter.languageName(for: session.formatURL, override: session.languageOverride)]
-        if recoveryGeneralIssue || recoveryIssues.contains(session.id) { parts.append(L10n.text(.recoveryUnavailable)) }
-        if let index = session.lineRuler.currentIndex {
-            switch index.newlineStyle {
-            case .none: parts.append(L10n.text(.noLineEndings))
-            case .mixed: parts.append(L10n.text(.mixedLineEndings))
-            default: parts.append(index.newlineStyle.rawValue)
-            }
-        } else if session.lineRuler.lastError != nil { parts.append(L10n.text(.lineIndexUnavailable)) }
-        if session.syntax.isLimited { parts.append(L10n.text(session.syntax.isDense ? .denseSyntax : .largeText)) }
-        if session.usesLongLineLayout { parts.append(L10n.text(.longLineLayout)) }
-        if dirty { parts.append(L10n.text(.unsaved)) }
-        if session.reloadRequest != nil { parts.append(L10n.text(.reloading)) }
-        else if session.diskChanged { parts.append(L10n.text(.diskChanged)) }
-        parts.append(session.file?.url.path ?? L10n.text(.newDocument))
-        status.stringValue = parts.joined(separator: "  ·  ")
-        status.toolTip = status.stringValue
+        content.refresh(session, in: documents,
+                        recoveryUnavailable: recoveryGeneralIssue || recoveryIssues.contains(session.id))
     }
 
-    @objc private func newDocument() {
+    @objc func newDocument() {
         guard window.attachedSheet == nil else { return }
         addSession(EditorSession())
     }
@@ -487,11 +402,11 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
             return
         }
     }
-    @objc private func changeViewMode() {
-        _ = current?.presentation?.setShowsStructure(viewMode.selectedSegment == 1)
+    @objc func changeViewMode(_ sender: NSSegmentedControl) {
+        _ = current?.presentation?.setShowsStructure(sender.selectedSegment == 1)
         refresh()
     }
-    @objc private func openDocument() {
+    @objc func openDocument() {
         guard window.attachedSheet == nil else { return }
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
@@ -523,12 +438,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         }
         opening.progressChanged = { [weak self] in
             guard let self else { return }
-            if let url = opening.reading {
-                let title = L10n.format(.openingFile, url.lastPathComponent)
-                openingIndicator.toolTip = title
-                openingIndicator.setAccessibilityLabel(title)
-                openingIndicator.startAnimation(nil)
-            } else { openingIndicator.stopAnimation(nil) }
+            content.showOpening(opening.reading)
         }
         opening.showFailure = { [weak self] in self?.showError($0) }
         opening.showExisting = { [weak self] url, select in
@@ -546,7 +456,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         }
     }
 
-    @objc private func saveDocument() { if let session = current { _ = save(session, saveAs: false) } }
+    @objc func saveDocument() { if let session = current { _ = save(session, saveAs: false) } }
     @objc private func saveDocumentAs() { if let session = current { _ = save(session, saveAs: true) } }
     @objc private func exportCopy() {
         guard let session = current else { return }
@@ -607,7 +517,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
                 showMessage(L10n.text(.copyLocationTitle), L10n.text(.draftNewFile))
                 return false
             } catch DocumentOperationError.openDestination(let name) {
-                showMessage(L10n.text(.alreadyOpenTitle), L10n.format(.alreadyOpenMessage, name))
+                showMessage(L10n.text(.alreadyOpenTitle), L10n.format(.alreadyOpenMessage, FileDisplay.singleLine(name)))
                 return false
             } catch DocumentOperationError.busy {
                 return false
@@ -619,7 +529,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         }
     }
 
-    @objc private func reloadDocument() {
+    @objc func reloadDocument() {
         guard window.attachedSheet == nil else { return }
         if current?.isReadOnly == true { current?.presentation?.reloadPreview(); return }
         guard let session = current, let request = DocumentReload(session) else { return }

@@ -88,7 +88,7 @@ final class DocumentTabs: NSObject, NSMenuItemValidation {
                                     keyEquivalent: index < 9 ? String(index + 1) : "")
             item.target = self
             item.representedObject = session.id
-            item.toolTip = session.documentURL?.path
+            item.toolTip = session.documentURL.map { FileDisplay.sanitized($0.path) }
             session.item.toolTip = item.toolTip
             if session.item.label != label { session.item.label = label }
             rows[session.id] = Row(name: session.name, url: session.documentURL, title: title, item: item, dirty: dirty)
