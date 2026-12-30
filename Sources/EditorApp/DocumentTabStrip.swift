@@ -137,10 +137,11 @@ final class DocumentTabStrip: NSView {
         menu.autoenablesItems = false
         for id in order {
             guard let tab = entries[id]?.tab else { continue }
-            let item = menu.addItem(withTitle: tab.title + (tab.dirty ? " •" : ""),
+            let item = menu.addItem(withTitle: tab.menuTitle,
                                     action: #selector(choose(_:)), keyEquivalent: "")
             item.representedObject = id
             item.target = self
+            item.toolTip = tab.toolTip
             item.state = id == selected ? .on : .off
         }
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: -4), in: list)
@@ -267,9 +268,9 @@ private final class Entry: NSView, NSDraggingSource {
     }
 
     private func configure() {
-        let (name, color) = EditorSymbol.file(tab.url, readOnly: tab.readOnly)
-        symbol = EditorSymbol.image(name, size: 13)
-        tint = color
+        let (name, color) = EditorSymbol.file(tab.formatURL, readOnly: tab.readOnly)
+        symbol = EditorSymbol.image(tab.diskChanged ? "exclamationmark.triangle.fill" : name, size: 13)
+        tint = tab.diskChanged ? EditorTheme.warning : color
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingMiddle
         label = NSAttributedString(string: tab.title, attributes: [
@@ -277,10 +278,10 @@ private final class Entry: NSView, NSDraggingSource {
             .paragraphStyle: style
         ])
         desiredWidth = ceil(min(238, max(124, label.size().width + 68)))
-        let title = tab.title + (tab.dirty ? " · " + L10n.text(.unsaved) : "")
+        let title = tab.accessibilityTitle
         button.title = title
         button.setAccessibilityLabel(title)
-        button.toolTip = tab.url.map { FileDisplay.sanitized($0.path) } ?? title
+        button.toolTip = tab.toolTip ?? title
         dismiss.setLabel(L10n.format(.closeNamedTab, tab.title))
         updateClose()
         needsDisplay = true

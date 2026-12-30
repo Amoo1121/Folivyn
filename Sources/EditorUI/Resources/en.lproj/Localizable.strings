@@ -65,6 +65,7 @@
 "json.one_match" = "1 match";
 "status.unsaved" = "Unsaved";
 "status.disk_changed" = "File changed on disk. Reload or save a copy.";
+"tab.changed_on_disk" = "Changed on Disk";
 "status.new_document" = "New document";
 "status.opening_file" = "Opening “%@”…";
 "status.reloading" = "Reloading…";

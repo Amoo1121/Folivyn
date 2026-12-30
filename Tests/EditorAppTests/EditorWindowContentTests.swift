@@ -256,6 +256,48 @@ final class EditorWindowContentTests: XCTestCase {
     }
 
     @MainActor
+    func testBackgroundDiskWarningAndLocalChangesStaySeparateThroughMoveAndReload() async throws {
+        try withWindow { window, tabs, content, folder in
+            let file = try DocumentFile.save("one", to: folder.appendingPathComponent("notes.txt"), encoding: .utf8)
+            let background = EditorSession(file: file)
+            tabs.add(background)
+            background.textView.insertText("local ", replacementRange: NSRange())
+            content.refresh(background, in: tabs, recoveryUnavailable: false)
+            let active = EditorSession()
+            tabs.add(active)
+            content.refresh(active, in: tabs, recoveryUnavailable: false)
+            let title = window.title, summary = content.status.stringValue
+            let changed = try DocumentFile.save("two", to: file.url, encoding: .utf8, expectedSnapshot: file.diskSnapshot)
+            background.finishDiskChangeCheck(try XCTUnwrap(background.beginDiskChangeCheck()), result: changed.diskSnapshot)
+            let prior = tabs.version
+            content.refresh(background, in: tabs, recoveryUnavailable: false)
+            XCTAssertGreaterThan(tabs.version, prior)
+            XCTAssertEqual(window.title, title)
+            XCTAssertEqual(content.status.stringValue, summary)
+            XCTAssertFalse(window.isDocumentEdited)
+            XCTAssertTrue(tabs.move(background.id, to: 1))
+            let tab = try XCTUnwrap(tabs.tabs.last)
+            XCTAssertTrue(tab.diskChanged)
+            XCTAssertTrue(tab.dirty)
+            XCTAssertEqual(tab.title, "notes.txt")
+            XCTAssertEqual(tab.menuTitle, tabs.menu.items.last?.title)
+            XCTAssertTrue(tab.menuTitle.contains(L10n.text(.changedOnDisk)))
+            XCTAssertTrue(tab.accessibilityTitle.contains(L10n.text(.unsaved)))
+            XCTAssertTrue(tab.accessibilityTitle.contains(L10n.text(.changedOnDisk)))
+            XCTAssertEqual(tab.toolTip, file.url.path + "\n" + L10n.text(.diskChanged))
+            XCTAssertEqual(background.textView.string, "local one")
+            tabs.focus(background.id)
+            background.reload(changed)
+            content.refresh(background, in: tabs, recoveryUnavailable: false)
+            XCTAssertEqual(tabs.menu.items.last?.title, "notes.txt")
+            XCTAssertEqual(tabs.tabs.last?.toolTip, file.url.path)
+            XCTAssertEqual(tabs.tabs.last?.diskChanged, false)
+            XCTAssertFalse(window.isDocumentEdited)
+            XCTAssertEqual(background.textView.string, "two")
+        }
+    }
+
+    @MainActor
     func testTitleStatusAndProgressTreatControlCharactersAsTextWithoutChangingTheFileURL() async throws {
         try withWindow { window, tabs, content, folder in
             let url = folder.appendingPathComponent("前\n后\u{202E}txt.json")

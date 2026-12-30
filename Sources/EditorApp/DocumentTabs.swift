@@ -16,26 +16,33 @@ final class DocumentTabs: NSObject, NSMenuItemValidation {
     struct Tab: Equatable {
         let id: UUID
         let title: String
-        let url: URL?
+        let documentURL: URL?
+        let formatURL: URL?
         let readOnly: Bool
-        let dirty: Bool
-    }
+        var dirty: Bool
+        var diskChanged: Bool
 
-    var tabs: [Tab] {
-        sessions.compactMap { session in
-            guard let row = rows[session.id] else { return nil }
-            return Tab(id: session.id, title: row.title, url: session.formatURL,
-                       readOnly: session.isReadOnly, dirty: row.dirty)
+        var menuTitle: String {
+            title + (dirty ? " •" : "") + (diskChanged ? " — " + L10n.text(.changedOnDisk) : "")
+        }
+        var accessibilityTitle: String {
+            title + (dirty ? " · " + L10n.text(.unsaved) : "") +
+                (diskChanged ? " · " + L10n.text(.changedOnDisk) : "")
+        }
+        var toolTip: String? {
+            guard let documentURL else { return nil }
+            let path = FileDisplay.sanitized(documentURL.path)
+            return diskChanged ? path + "\n" + L10n.text(.diskChanged) : path
         }
     }
+
+    var tabs: [Tab] { sessions.compactMap { rows[$0.id]?.tab } }
 
     private struct Row {
         let created: UInt64
         let name: String
-        let url: URL?
-        let title: String
         let item: NSMenuItem
-        var dirty: Bool
+        var tab: Tab
     }
     private var rows: [UUID: Row] = [:]
     private weak var launchTab: EditorSession?
@@ -88,21 +95,24 @@ final class DocumentTabs: NSObject, NSMenuItemValidation {
     }
 
     func update(_ session: EditorSession, dirty: Bool) {
-        guard let row = rows[session.id] else { return }
-        if row.url != session.documentURL || row.name != session.name {
-            rows[session.id]?.dirty = dirty
+        guard var row = rows[session.id] else { return }
+        if row.tab.documentURL != session.documentURL || row.name != session.name {
+            rows[session.id]?.tab.dirty = dirty
             rebuild()
-        } else if row.dirty != dirty {
+        } else if row.tab.dirty != dirty || row.tab.diskChanged != session.diskChanged {
             version &+= 1
-            rows[session.id]?.dirty = dirty
-            let label = row.title + (dirty ? " •" : "")
-            row.item.title = label
-            session.item.label = label
+            row.tab.dirty = dirty
+            row.tab.diskChanged = session.diskChanged
+            rows[session.id] = row
+            row.item.title = row.tab.menuTitle
+            row.item.toolTip = row.tab.toolTip
+            session.item.label = row.item.title
+            session.item.toolTip = row.item.toolTip
         }
     }
 
     func title(for session: EditorSession) -> String {
-        rows[session.id]?.title ?? FileDisplay.singleLine(session.name)
+        rows[session.id]?.tab.title ?? FileDisplay.singleLine(session.name)
     }
 
     var canReorder: Bool {
@@ -156,17 +166,18 @@ final class DocumentTabs: NSObject, NSMenuItemValidation {
         let labels = Dictionary(uniqueKeysWithValues: zip(creationOrder.map(\.id), titles))
         for (index, session) in sessions.enumerated() {
             let title = labels[session.id] ?? FileDisplay.singleLine(session.name)
-            let dirty = previous[session.id]?.dirty ?? session.dirty
-            let label = title + (dirty ? " •" : "")
-            let item = menu.addItem(withTitle: label, action: #selector(select(_:)),
+            let tab = Tab(id: session.id, title: title, documentURL: session.documentURL,
+                          formatURL: session.formatURL, readOnly: session.isReadOnly,
+                          dirty: previous[session.id]?.tab.dirty ?? session.dirty, diskChanged: session.diskChanged)
+            let item = menu.addItem(withTitle: tab.menuTitle, action: #selector(select(_:)),
                                     keyEquivalent: index < 9 ? String(index + 1) : "")
             item.target = self
             item.representedObject = session.id
-            item.toolTip = session.documentURL.map { FileDisplay.sanitized($0.path) }
+            item.toolTip = tab.toolTip
             session.item.toolTip = item.toolTip
-            if session.item.label != label { session.item.label = label }
+            if session.item.label != item.title { session.item.label = item.title }
             rows[session.id] = Row(created: previous[session.id]?.created ?? version, name: session.name,
-                                   url: session.documentURL, title: title, item: item, dirty: dirty)
+                                   item: item, tab: tab)
         }
     }
 

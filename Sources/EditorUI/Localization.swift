@@ -130,6 +130,7 @@ public enum L10n {
         case oneMatch = "json.one_match"
         case unsaved = "status.unsaved"
         case diskChanged = "status.disk_changed"
+        case changedOnDisk = "tab.changed_on_disk"
         case newDocument = "status.new_document"
         case openMessage = "dialog.open.message"
         case importMenu = "menu.import_text"

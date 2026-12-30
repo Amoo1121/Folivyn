@@ -65,6 +65,7 @@
 "json.one_match" = "1 个匹配项";
 "status.unsaved" = "未保存";
 "status.disk_changed" = "磁盘文件已变化，请重新加载或另存";
+"tab.changed_on_disk" = "磁盘文件已变化";
 "status.new_document" = "新文档";
 "status.opening_file" = "正在打开“%@”…";
 "status.reloading" = "正在重新加载…";
