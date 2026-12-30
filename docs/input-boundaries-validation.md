@@ -6,6 +6,18 @@ recovery directory. Computer Use supplied real key events and observed native
 windows. These observations supplement the earlier
 [native validation](native-validation.md) and automated marked-text tests.
 
+## File drops, 2026-12-30
+
+The test `testWindowAndSourceDragHooksProtectCompositionAndRevalidateAtDrop`
+calls the window and source drag methods with an `NSDraggingInfo` test
+double and two real local URLs on a private pasteboard. A move-only offer
+is rejected. A drop proposed before composition begins is checked again
+at delivery, with marked text intact. A valid multi-file drop reaches the
+open callback once, with both addresses in order. It preserves the dirty
+draft, selection and first responder. Removing one file between proposal
+and delivery rejects the whole request. This exercises the destination
+callbacks separately from the physical Finder gesture.
+
 ## Keyboard and VoiceOver, 2026-12-30
 
 The network-denied Release at `96ed0f1` ran on macOS 26.5.1 using only

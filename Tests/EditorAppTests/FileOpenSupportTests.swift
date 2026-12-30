@@ -3,6 +3,37 @@ import Darwin
 import XCTest
 @testable import EditorApp
 
+/// Feed a private, real file pasteboard through the AppKit destination hooks.
+/// This double supplies the drag context only. It never writes to General.
+@MainActor
+private final class FileDrag: NSObject, NSDraggingInfo {
+    weak var draggingDestinationWindow: NSWindow?
+    let draggingPasteboard: NSPasteboard
+    var draggingSourceOperationMask: NSDragOperation = [.copy, .move]
+    let draggingLocation = NSPoint(x: 100, y: 70)
+    let draggedImageLocation = NSPoint.zero
+    nonisolated var draggedImage: NSImage? { nil }
+    var draggingSource: Any? { nil }
+    let draggingSequenceNumber = 1
+    var draggingFormation: NSDraggingFormation = .default
+    var animatesToDestination = false
+    var numberOfValidItemsForDrop = 2
+    let springLoadingHighlight: NSSpringLoadingHighlight = .none
+
+    init(_ pasteboard: NSPasteboard, window: NSWindow) {
+        draggingPasteboard = pasteboard
+        draggingDestinationWindow = window
+    }
+
+    func slideDraggedImage(to screenPoint: NSPoint) {}
+    nonisolated override func namesOfPromisedFilesDropped(atDestination dropDestination: URL) -> [String]? { nil }
+    func resetSpringLoading() {}
+    func enumerateDraggingItems(options enumOpts: NSDraggingItemEnumerationOptions = [],
+                                for view: NSView?, classes classArray: [AnyClass],
+                                searchOptions: [NSPasteboard.ReadingOptionKey: Any] = [:],
+                                using block: @escaping (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
+}
+
 final class FileOpenSupportTests: XCTestCase {
     private var directory: URL!
 
@@ -27,6 +58,66 @@ final class FileOpenSupportTests: XCTestCase {
         let dotted = URL(fileURLWithPath: directory.path + "/./" + first.lastPathComponent)
         let validated = try FileDropURLs.validate([first, second, link, dotted, first])
         XCTAssertEqual(validated, [first.resolvingSymlinksInPath(), second.resolvingSymlinksInPath()])
+        XCTAssertEqual(try Data(contentsOf: first), Data("fixture".utf8))
+    }
+
+    @MainActor
+    func testWindowAndSourceDragHooksProtectCompositionAndRevalidateAtDrop() throws {
+        _ = NSApplication.shared
+        let target = EditorApplication()
+        let documents = DocumentTabs()
+        let session = EditorSession()
+        let window = FolivynWindow(contentRect: NSRect(x: 0, y: 0, width: 680, height: 420),
+                                   styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let content = EditorWindowContent(documents: documents, target: target)
+        window.contentView = content
+        documents.add(session, isLaunchTab: true)
+        content.refresh(session, in: documents, recoveryUnavailable: false)
+        let textView = session.textView
+        window.makeFirstResponder(textView)
+        let board = NSPasteboard(name: .init("Folivyn.Drag.\(UUID().uuidString)"))
+        defer {
+            documents.remove(session)
+            window.close()
+            board.releaseGlobally()
+            withExtendedLifetime(target) {}
+        }
+        let first = try file("第一份.py")
+        let second = try file("two 🦊.csv")
+        XCTAssertTrue(board.writeObjects([first as NSURL, second as NSURL]))
+        let drag = FileDrag(board, window: window)
+        var received = [[URL]]()
+        window.onOpenURLs = { received.append($0) }
+        window.canOpenDroppedFiles = { !textView.hasMarkedText() }
+        XCTAssertFalse(content.hint.isHidden)
+        XCTAssertEqual(window.draggingEntered(drag), .copy)
+        XCTAssertEqual(window.draggingUpdated(drag), .copy)
+        XCTAssertTrue(window.prepareForDragOperation(drag))
+        drag.draggingSourceOperationMask = .move
+        XCTAssertFalse(window.performDragOperation(drag))
+        XCTAssertEqual(textView.dragOperation(for: drag, type: .fileURL), [])
+        drag.draggingSourceOperationMask = .copy
+        XCTAssertEqual(textView.dragOperation(for: drag, type: .fileURL), .copy)
+        XCTAssertTrue(textView.prepareForDragOperation(drag))
+        textView.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0),
+                               replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertFalse(textView.performDragOperation(drag))
+        XCTAssertTrue(textView.hasMarkedText())
+        XCTAssertTrue(received.isEmpty)
+        textView.insertText("你", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let selection = textView.selectedRange()
+        XCTAssertTrue(textView.prepareForDragOperation(drag))
+        XCTAssertTrue(textView.performDragOperation(drag))
+        XCTAssertEqual(received, [[first.resolvingSymlinksInPath(), second.resolvingSymlinksInPath()]])
+        XCTAssertEqual(textView.string, "你")
+        XCTAssertEqual(textView.selectedRange(), selection)
+        XCTAssertTrue(window.firstResponder === textView)
+        XCTAssertTrue(session.dirty)
+        XCTAssertTrue(window.prepareForDragOperation(drag))
+        try FileManager.default.removeItem(at: second)
+        XCTAssertFalse(window.performDragOperation(drag))
+        XCTAssertEqual(received.count, 1)
         XCTAssertEqual(try Data(contentsOf: first), Data("fixture".utf8))
     }
 
