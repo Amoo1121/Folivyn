@@ -13,7 +13,7 @@ Folivyn 是一款轻量的 macOS 原生代码与文本编辑器。你可以直�
 ## 功能
 
 - **多文件标签。** 同时打开多个文件，每个标签独立保留撤销记录、选区和滚动位置。
-- **从磁盘重新加载。** 读取其他工具修改后的内容；有未保存的编辑时，可以取消、放弃修改，或另存副本后再重载。
+- **从磁盘重新加载。** 读取其他工具修改后的内容，尽量保留光标和选区所在的行。有未保存的编辑时，可以取消、放弃修改，或另存副本后再重载。
 - **本地语法着色。** 为 Python、Java、JavaScript、TypeScript、Swift、C/C++、Go、Rust、Shell、JSON、JSONC、YAML、TOML、SQL、Markdown、HTML、XML 和 CSS 提供基础着色。其他文本格式照常打开。
 - **日常代码编辑。** 显示逻辑行号，支持跳转到行、按标签手动选择语法语言，以及多行缩进、行注释切换、当前行底色和有限范围的括号提示。
 - **查找与替换。** 使用原生查找栏，在当前标签内进行字面文本搜索、切换匹配及替换。
@@ -83,7 +83,9 @@ open "build/Folivyn.app"
 
 ### Finder 预览
 
-先运行构建后的应用，再在 Finder 选中支持的文件并按空格。使用本扩展时，预览顶部会显示 **Folivyn · 只读预览**（英文界面为 **Folivyn · Read-only preview**）。macOS 可能选用其他已安装的预览器；当前测试机器上的 CSV 由 Numbers 接管。Folivyn 不主动设置默认打开应用；具体打开和预览方式由 macOS 根据文件类型及已安装应用决定。本地构建注册、已验证类型与限制见 [Quick Look 验证记录](docs/quick-look-validation.md)。
+首次启动 Folivyn 后，在访达中选中文件，按空格键。顶部显示 **Folivyn · 只读预览** 时，说明正在使用内置扩展。看到**部分预览**时，窗口只显示文件开头。底部会标明编码和预览上限，最多 200 KiB 或 2,000 行。
+
+macOS 分别选择预览器和默认编辑器。例如，实测 CSV 按空格显示系统表格，双击则在 Folivyn 中打开。应用不会主动更改默认打开方式。详见 [Quick Look 设置与实测结果](docs/quick-look-validation.md)。
 
 ### 结构化文件
 
@@ -138,7 +140,7 @@ env DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
 
 脚本会运行 Debug 和 Release 测试，在禁网环境中分别用英文和简体中文重跑 Release 测试，并检查并发警告、签名、随包资源、链接库和体积。自动测试直接调用预览控制器。请先启动一次新构建的应用，再到 Finder 中按空格查看实际使用的预览提供方。
 
-运行 `./scripts/render-examples.sh` 可用本地示例文件生成中英文界面图。脚本会输出位于 `build/RenderChecks` 下的新目录。
+运行 `./scripts/render-examples.sh` 可用本地示例文件生成编辑器和 Quick Look 的中英文界面图。脚本会输出位于 `build/RenderChecks` 下的新目录。
 
 `EditorApp` 负责 AppKit 界面，`EditorUI` 共享语法着色和翻译，`EditorCore` 负责文件和文本模型，`QuickLookController` 供测试直接验证扩展代码。设计取舍见[架构复核](docs/architecture-review.md)。
 

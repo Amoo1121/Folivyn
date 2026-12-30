@@ -13,7 +13,7 @@ Folivyn is a personal open-source project under active development. [Report a bu
 ## Features
 
 - **Multiple tabs.** Keep files open together, with separate undo histories, selections, and scroll positions.
-- **Reload from disk.** Pick up changes made by other tools. If you have unsaved edits, cancel, discard them, or save a copy before reloading.
+- **Reload from disk.** Pick up changes made by other tools. Folivyn keeps your selection on the same lines when possible. If you have unsaved edits, cancel, discard them, or save a copy before reloading.
 - **Local syntax highlighting.** Read Python, Java, JavaScript, TypeScript, Swift, C/C++, Go, Rust, shell scripts, JSON, JSONC, YAML, TOML, SQL, Markdown, HTML, XML, and CSS with basic syntax colors. Other text formats open normally.
 - **Everyday code editing.** Logical line numbers, jump to line, per-tab language selection, multiline indentation, line-comment toggling, current-line shading, and bounded bracket hints.
 - **Find and replace.** Use the native find bar for literal search, next/previous matches, and replacement within the current tab.
@@ -83,7 +83,9 @@ The main window also offers read-only previews bounded to **200 KiB** or **2,000
 
 ### Finder preview
 
-Launch the built app once, then select a supported file in Finder and press Space. The preview header says **Folivyn · Read-only preview** when this extension is active. macOS may select another installed provider; CSV currently opens with Numbers' preview on the tested Mac. Folivyn does not request a default-app change; macOS resolves opening and preview providers from its file types and installed apps. See [Quick Look setup and verification](docs/quick-look-validation.md) for local-build registration, tested types, and limitations.
+Launch the built app once. In Finder, select a file and press Space. The **Folivyn · Read-only preview** header identifies this extension. **Partial preview** means you are seeing only the beginning of the file. The footer shows the encoding and the limit of 200 KiB or 2,000 lines.
+
+macOS chooses the preview provider separately from the default editor. For example, Finder displayed a system table for CSV even when double-clicking the file opened Folivyn. The app never changes your defaults. See [Quick Look setup and verification](docs/quick-look-validation.md) for registration and tested file types.
 
 ### Structured files
 
@@ -161,7 +163,7 @@ For the full local check, quit any running copy of `build/Folivyn.app` first. Th
 
 This runs Debug and Release, repeats the Release tests with networking denied in English and Simplified Chinese, and checks concurrency warnings, signing, bundled resources, linked libraries and size. Launch the rebuilt app once before testing Space in Finder. The automated tests exercise the preview controller directly. Finder chooses which provider handles each file.
 
-Run `./scripts/render-examples.sh` to render the editor examples in both languages from synthetic files. It prints a new output directory under `build/RenderChecks`.
+Run `./scripts/render-examples.sh` to render editor and Quick Look examples in both languages from synthetic files. It prints a new output directory under `build/RenderChecks`.
 
 `EditorApp` owns the AppKit interface. `EditorUI` provides shared highlighting and translations. `EditorCore` handles files and text models. `QuickLookController` lets the tests exercise the extension source. See the [architecture review](docs/architecture-review.md) for design decisions and their trade-offs.
 
