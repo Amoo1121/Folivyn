@@ -46,8 +46,15 @@ final class EditorNavigationTests: XCTestCase {
         XCTAssertEqual(session.lineRuler.currentIndex?.insertionRange(forLine: 81_921)?.location,
                        DocumentFile.maximumReadBytes + 1)
         session.textView.insertText("\n", replacementRange: NSRange(location: 1, length: 0))
-        try await waitUntil { session.lineRuler.displayedRevision == session.revision }
+        XCTAssertEqual(session.lineRuler.displayedRevision, session.revision)
         XCTAssertEqual(session.lineRuler.currentIndex?.lineCount, 81_922)
+        XCTAssertTrue(session.goToLine(2))
+        XCTAssertEqual(session.textView.selectedRange().location, 2)
+        session.textView.insertText("", replacementRange: NSRange(location: 1, length: 1))
+        XCTAssertEqual(session.lineRuler.displayedRevision, session.revision)
+        XCTAssertEqual(session.lineRuler.currentIndex?.lineCount, 81_921)
+        XCTAssertTrue(session.goToLine(2))
+        XCTAssertEqual(session.textView.selectedRange().location, 129)
         XCTAssertThrowsError(try DocumentFile.save(session.textView.string, to: file.url, encoding: file.encoding,
                                                    expectedSnapshot: file.diskSnapshot)) {
             guard case DocumentFileError.tooLarge = $0 else { return XCTFail("\($0)") }

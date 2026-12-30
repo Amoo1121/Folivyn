@@ -5,12 +5,14 @@ import XCTest
 final class TextLineIndexTests: XCTestCase {
     func testInlineUpdateAgreesWithFullScanAtEverySeparatorBoundary() throws {
         var checked = 0
-        for source in ["", "ab", "a\r\nb\r\nc", "a\nb\nc", "abc\r\ncd\n", "a\rb\nc", "\r\n\n\r", "a\u{85}bc\u{2028}d\u{2029}"] {
+        for source in ["", "ab", "a\r\nb\r\nc", "a\nb\nc", "a\rb\rc", "\r\r", "\n\n",
+                       "abc\r\ncd\n", "a\rb\nc", "\r\n\n\r", "a\u{85}bc\u{2028}d\u{2029}"] {
             let index = try TextLineIndex.build(source)
             for start in 0...index.utf16Count {
                 for end in start...index.utf16Count {
                     let range = NSRange(location: start, length: end - start)
-                    for value in ["", "x", "x\n", "x\r\n", "\r\n", "你好", "⛰️", "🦊", "\r", "\n", "\u{85}", "\u{2028}", "\u{2029}"] {
+                    for value in ["", "x", "x\n", "x\r\n", "\r\n", "你好", "⛰️", "🦊", "\r", "\n",
+                                  "\u{85}", "\u{2028}", "\u{2029}", "\n  \r", "\n\n", "\r\n🦊\r\n"] {
                         guard let changed = index.editingLine(in: range, replacement: value) else { continue }
                         let result = (source as NSString).replacingCharacters(in: range, with: value)
                         let expected = try TextLineIndex.build(result)
@@ -35,6 +37,22 @@ final class TextLineIndexTests: XCTestCase {
         }
         XCTAssertNil(index.editingLine(in: NSRange(location: 1, length: 0),
                                        replacement: String(repeating: "x", count: 1_025)))
+    }
+
+    func testLineSplitAndJoinReuseVerifiedEndings() throws {
+        for ending in ["\n", "\r\n", "\r", "\u{85}", "\u{2028}", "\u{2029}"] {
+            let index = try TextLineIndex.build("ab" + ending + "cd")
+            let split = try XCTUnwrap(index.editingLine(in: NSRange(location: 1, length: 0),
+                                                       replacement: ending + "  "))
+            XCTAssertEqual(split.newlineStyle, index.newlineStyle)
+            XCTAssertEqual(split.lineCount, 3)
+            XCTAssertEqual(split.range(forLine: 2), NSRange(location: 1 + ending.utf16.count, length: 3))
+            let joined = try XCTUnwrap(split.editingLine(in: NSRange(location: 1, length: ending.utf16.count + 2),
+                                                        replacement: ""))
+            XCTAssertEqual(joined.newlineStyle, index.newlineStyle)
+            XCTAssertEqual(joined.lineCount, index.lineCount)
+            XCTAssertEqual(joined.range(forLine: 2), index.range(forLine: 2))
+        }
     }
 
     func testEmptySingleAndTrailingEmptyLines() throws {

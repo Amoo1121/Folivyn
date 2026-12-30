@@ -42,49 +42,48 @@ public struct TextLineIndex: Sendable {
         try scan(source, limits: navigationLimits, isCancelled: { Task<Never, Never>.isCancelled })
     }
 
-    /// Reuse verified line endings for a small, single-line storage edit.
-    /// Return nil when the edit might split a CRLF or join two separators.
+    /// Apply one bounded storage edit without rescanning the document. Both
+    /// endpoints must lie outside CRLF pairs. If an edit can merge adjacent
+    /// endings or remove an unknown kind from a mixed file, request a rebuild.
     package func editingLine(in range: NSRange, replacement: String) -> TextLineIndex? {
         guard lineCount <= 150_000, (0...2_048).contains(range.length),
-              let line = lineNumber(atUTF16Offset: range.location),
-              let content = self.range(forLine: line) else { return nil }
-        var range = range
-        var units = replacement.utf16[...]
-        if range.length > NSMaxRange(content) - range.location {
-            // TextKit can extend a storage edit to the paragraph terminator
-            // when it fixes typing attributes. Reuse only a proven same ending.
-            guard line < lineCount, NSMaxRange(range) == starts[line],
-                  range.location <= NSMaxRange(content) else { return nil }
-            let expected: [UInt16]
-            switch newlineStyle {
-            case .lf: expected = [10]
-            case .crlf: expected = [13, 10]
-            case .cr: expected = [13]
-            case .nel: expected = [0x85]
-            case .lineSeparator: expected = [0x2028]
-            case .paragraphSeparator: expected = [0x2029]
-            default: return nil
-            }
-            guard units.suffix(expected.count).elementsEqual(expected) else { return nil }
-            range.length -= expected.count
-            units = units.dropLast(expected.count)
-        }
-        var count = 0
-        for unit in units {
-            switch unit {
-            case 10, 13, 0x85, 0x2028, 0x2029: return nil
-            default: count += 1
-            }
-            if count > 1_024 { return nil }
-        }
-        let delta = count - range.length
+              let first = lineNumber(atUTF16Offset: range.location),
+              let last = lineNumber(atUTF16Offset: NSMaxRange(range)),
+              let left = self.range(forLine: first), range.location <= NSMaxRange(left),
+              let right = self.range(forLine: last), NSMaxRange(range) <= NSMaxRange(right),
+              let inserted = try? Self.build(replacement, limits: .init(maximumUTF16Units: 1_024)) else { return nil }
+
+        let removed = last - first
+        let delta = inserted.utf16Count - range.length
         guard utf16Count + delta <= Self.navigationLimits.maximumUTF16Units,
-              !(count == 0 && range == content && line > 1 && line < lineCount) else { return nil }
-        if delta == 0 { return self }
+              lineCount - removed + inserted.lineCount - 1 <= 150_000 else { return nil }
+
+        let touchesLeft = first > 1 && range.location == left.location
+        let touchesRight = last < lineCount && NSMaxRange(range) == NSMaxRange(right)
+        if newlineStyle == .mixed,
+           removed > 0 || (touchesLeft && touchesRight && replacement.isEmpty) { return nil }
+        if touchesLeft, newlineStyle == .cr || newlineStyle == .mixed,
+           replacement.utf16.first == 10 { return nil }
+        if touchesRight, newlineStyle == .lf || newlineStyle == .mixed,
+           replacement.utf16.last == 13 { return nil }
+
         var updated = starts
-        for index in line..<updated.count { updated[index] += delta }
-        return TextLineIndex(utf16Count: utf16Count + delta, newlineStyle: newlineStyle,
-                             starts: updated, endingLengths: endingLengths)
+        var endings = endingLengths
+        var style = newlineStyle
+        if removed > 0 || inserted.lineCount > 1 {
+            // Only complete separators were removed. The unchanged prefix
+            // and suffix retain their original ending widths.
+            updated.replaceSubrange(first..<last, with: inserted.starts.dropFirst().map { range.location + $0 })
+            endings.replaceSubrange((first - 1)..<(last - 1), with: inserted.endingLengths)
+            if removed == lineCount - 1 { style = inserted.newlineStyle }
+            else if inserted.newlineStyle != .none, inserted.newlineStyle != newlineStyle { style = .mixed }
+        }
+        if delta != 0 {
+            let suffix = first + inserted.lineCount - 1
+            for index in suffix..<updated.count { updated[index] += delta }
+        }
+        return TextLineIndex(utf16Count: utf16Count + delta, newlineStyle: style,
+                             starts: updated, endingLengths: endings)
     }
 
     private static func scan(_ source: String, limits: Limits,
