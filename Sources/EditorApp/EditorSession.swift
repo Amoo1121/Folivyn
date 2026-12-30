@@ -156,6 +156,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// Use the native non-contiguous layout manager for very long paragraphs.
     /// Text, IME, selection, edit transactions and undo stay on the same view.
     private func enableLongLineLayout() {
+        textView.resetFolding()
         decorations?.invalidate()
         decorations = nil
         usesLongLineLayout = true
@@ -212,6 +213,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         recoveryOriginPath = path
         recoveryEncoding = encoding
         draftOrigin = origin
+        textView.resetFolding()
         textView.string = text
         revision &+= 1
         let count = text.utf16.count
@@ -342,6 +344,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         decorations?.invalidate()
         syntax.onSpanLimit = nil
         syntax.cancel()
+        textView.resetFolding()
     }
 
     func beginDiskChangeCheck() -> DiskChangeCheck? {
@@ -370,6 +373,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         if !usesLongLineLayout, longLines ?? (TextLayoutBudget.layout(for: loaded.text) == .horizontal) {
             enableLongLineLayout()
         }
+        textView.resetFolding()
         textView.string = loaded.text
         revision &+= 1
         lineRuler.refresh(prepared: positions.after)

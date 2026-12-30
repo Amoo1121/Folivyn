@@ -28,7 +28,7 @@ final class ReadOnlyPreviewController: NSViewController {
 
     typealias Reader = @Sendable (URL) throws -> LoadedTextPreview
 
-    let textView: NSTextView = ReadOnlyPreviewTextView(usingTextLayoutManager: true)
+    let textView: FoldingTextView = ReadOnlyPreviewTextView(usingTextLayoutManager: true)
     private(set) var fileURL: URL?
     private(set) var state: State = .idle {
         didSet { if state != oldValue { stateChanged?() } }
@@ -188,6 +188,7 @@ final class ReadOnlyPreviewController: NSViewController {
             }
             scroll.isFindBarVisible = false
         }
+        textView.resetFolding()
         textView.string = ""
         errorMessage.stringValue = ""
         errorMessage.isHidden = true
@@ -322,7 +323,7 @@ final class ReadOnlyPreviewController: NSViewController {
 /// Keeps text selection/copy, but does not accept input, Services replacements,
 /// dropped file paths, or the host document's undo manager.
 @MainActor
-private final class ReadOnlyPreviewTextView: NSTextView {
+private final class ReadOnlyPreviewTextView: FoldingTextView {
     #if FOLIVYN_WINDOW_CHECKS
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)

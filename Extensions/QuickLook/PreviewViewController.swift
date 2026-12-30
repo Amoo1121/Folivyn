@@ -21,7 +21,7 @@ private final class PreviewSurface: NSView {
 @objc(FolivynPreviewViewController)
 @MainActor
 final class PreviewViewController: NSViewController, QLPreviewingController {
-    private let textView = NSTextView(usingTextLayoutManager: true)
+    private let textView = FoldingTextView(usingTextLayoutManager: true)
     private let notice = NSTextField(labelWithString: "")
     private let status = NSTextField(labelWithString: "")
     private let syntax = SyntaxHighlighter()
@@ -112,6 +112,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
         syntax.cancel()
         displayedURL = nil
         resumeColors = false
+        textView.resetFolding()
         textView.string = ""
         notice.stringValue = ""
         notice.isHidden = true

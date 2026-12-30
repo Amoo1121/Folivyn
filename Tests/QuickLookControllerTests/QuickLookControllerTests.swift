@@ -33,6 +33,31 @@ final class QuickLookControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testPreviewFoldsAreReadOnlyAndCannotLeakToTheNextRequest() async throws {
+        _ = NSApplication.shared
+        let controller = PreviewViewController()
+        for (name, source) in [("test.json", "{\n  \"key\": 1\n}\n"), ("test.yml", "root:\n  value: 中文")] {
+            let url = directory.appendingPathComponent(name)
+            try Data(source.utf8).write(to: url)
+            let error = await load(url, in: controller)
+            XCTAssertNil(error)
+            let (text, _) = try content(controller)
+            let view = try XCTUnwrap(text as? FoldingTextView)
+            for _ in 0..<100 {
+                if view.canPerformFold(.fold) { break }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            XCTAssertFalse(view.isEditable)
+            XCTAssertFalse(view.canPerformFold(.unfoldAll))
+            XCTAssertTrue(view.performFold(.fold))
+            XCTAssertTrue(view.canPerformFold(.unfold))
+            XCTAssertEqual(view.string, source)
+            XCTAssertEqual(try Data(contentsOf: url), Data(source.utf8))
+        }
+        controller.viewDidDisappear()
+    }
+
+    @MainActor
     func testRealControllerKeepsAnImmutableColoredPrefixAndRestartsAfterDisappearance() async throws {
         _ = NSApplication.shared
         let url = directory.appendingPathComponent("example.py")

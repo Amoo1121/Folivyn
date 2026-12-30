@@ -1,5 +1,6 @@
 import AppKit
 import EditorCore
+import EditorUI
 
 enum FileDropError: Error, Equatable {
     case noFiles
@@ -104,7 +105,7 @@ final class FolivynWindow: NSWindow, NSDraggingDestination {
 }
 
 @MainActor
-final class FolivynTextView: NSTextView {
+final class FolivynTextView: FoldingTextView {
     weak var editorDecorations: EditorDecorations?
 
     #if FOLIVYN_WINDOW_CHECKS

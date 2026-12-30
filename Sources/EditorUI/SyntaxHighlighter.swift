@@ -35,6 +35,8 @@ public final class SyntaxHighlighter {
 
         // Do not interfere with a Chinese/Japanese/etc. input composition.
         guard !textView.hasMarkedText(), let storage = textView.textStorage else { return }
+        let language = languageOverride ?? SyntaxLanguage.forFile(fileURL) ?? .plainText
+        (textView as? FoldingTextView)?.updateFolding(for: language)
         isDense = false
         // UTF-8 needs at least as many bytes as UTF-16 code units. Reject an
         // obviously oversized buffer without scanning or copying all its text.
@@ -46,7 +48,6 @@ public final class SyntaxHighlighter {
 
         let snapshot = textView.string
         isLimited = Self.exceedsHighlightingLimits(snapshot)
-        let language = languageOverride ?? SyntaxLanguage.forFile(fileURL) ?? .plainText
         guard !isLimited, language != .plainText else {
             clearColors(in: textView)
             return
