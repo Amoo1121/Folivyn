@@ -206,9 +206,38 @@ public actor DraftRecoveryStore {
     /// Persist an adopted draft in this instance before discarding its old
     /// reference. Deletion requires the exact generation and checksum scanned.
     public func discardRecovered(_ reference: DraftRecoveryReference) throws {
+        try withRecovered(reference) { folder, name, info in
+            try RecoveryFiles.removeRegular(name, in: folder, missingAllowed: false, expected: info)
+        }
+    }
+
+    /// When a duplicate will not fit, transfer the existing, complete file
+    /// between locked instances. Exclusive rename never replaces another draft.
+    /// A sync failure after publication must not hide the newly owned draft.
+    package func transferRecovered(_ reference: DraftRecoveryReference) throws -> DraftRecoveryError? {
+        guard generations[reference.documentID] == nil, reference.generation < UInt64.max else {
+            throw DraftRecoveryError.staleGeneration
+        }
+        return try withRecovered(reference) { folder, name, info in
+            let current = try RecoveryFiles.regularInfo(name, in: folder, missingAllowed: false)!
+            guard RecoveryFiles.unchanged(info, current) else { throw DraftRecoveryError.changedRecovery }
+            guard renameatx_np(folder.value, name, instanceDirectory.value, name, UInt32(RENAME_EXCL)) == 0 else {
+                throw RecoveryFiles.io("transfer snapshot")
+            }
+            generations[reference.documentID] = reference.generation
+            do {
+                try RecoveryFiles.sync(instanceDirectory, operation: "sync transferred snapshot")
+                try RecoveryFiles.sync(folder, operation: "sync old snapshot directory")
+                return nil
+            } catch { return Self.failure(error) }
+        }
+    }
+
+    private func withRecovered<T>(_ reference: DraftRecoveryReference,
+                                  _ body: (RecoveryFileDescriptor, String, stat) throws -> T) throws -> T {
         try requireOpen()
         guard reference.instanceID != instanceID else { throw DraftRecoveryError.instanceActive }
-        try RecoveryFiles.withLock(rootLock) {
+        return try RecoveryFiles.withLock(rootLock) {
             try requireCurrentInstance()
             let folder = try RecoveryFiles.childDirectory(reference.instanceID.uuidString, in: directory)
             let lock = try RecoveryFiles.openLock(".lock", in: folder, create: false)
@@ -221,7 +250,7 @@ public actor DraftRecoveryStore {
                   decoded.snapshot.generation == reference.generation, decoded.checksum == reference.checksum else {
                 throw DraftRecoveryError.changedRecovery
             }
-            try RecoveryFiles.removeRegular(name, in: folder, missingAllowed: false, expected: read.info)
+            return try body(folder, name, read.info)
         }
     }
 

@@ -22,6 +22,7 @@ struct DraftRecoveryBackend: Sendable {
     var discard: @Sendable (UUID, UInt64) async throws -> Void
     var scan: @Sendable () async throws -> DraftRecoveryScan
     var discardRecovered: @Sendable (DraftRecoveryReference) async throws -> Void
+    var transferRecovered: (@Sendable (DraftRecoveryReference) async throws -> DraftRecoveryError?)?
     var close: @Sendable () async -> Void
 
     init(store: DraftRecoveryStore) {
@@ -29,6 +30,7 @@ struct DraftRecoveryBackend: Sendable {
         discard = { try await store.discard(documentID: $0, throughGeneration: $1) }
         scan = { try await store.scan() }
         discardRecovered = { try await store.discardRecovered($0) }
+        transferRecovered = { try await store.transferRecovered($0) }
         close = { await store.close() }
     }
 
@@ -64,7 +66,7 @@ final class DraftRecoveryCoordinator {
     }
     struct ClaimResult: Sendable {
         let snapshot: DraftRecoverySnapshot
-        /// Failure here leaves both copies. The new snapshot is still durable.
+        /// A cleanup or directory sync failure after adoption does not undo it.
         let cleanupIssue: Issue?
     }
 
@@ -80,7 +82,7 @@ final class DraftRecoveryCoordinator {
     private enum QueueEntry { case document(UUID), request(UUID) }
     private enum Request {
         case scan(CheckedContinuation<DraftRecoveryScan, Error>)
-        case claim(RecoveredDraft, DraftRecoverySnapshot, CheckedContinuation<ClaimResult, Error>)
+        case claim(RecoveredDraft, DraftRecoverySnapshot, canReuseID: Bool, CheckedContinuation<ClaimResult, Error>)
         case discardRecovered(DraftRecoveryReference, CheckedContinuation<Void, Error>)
     }
     private enum Work: Sendable {
@@ -110,6 +112,7 @@ final class DraftRecoveryCoordinator {
     private var pending: [UUID: Pending] = [:]
     private var failed: [UUID: (Pending, Issue)] = [:]
     private var generations: [UUID: UInt64] = [:]
+    private var reservedID: UUID?
     private var queue: [QueueEntry] = []
     private var requests: [UUID: Request] = [:]
     private var waiters: [UUID: Waiter] = [:]
@@ -201,10 +204,11 @@ final class DraftRecoveryCoordinator {
         }
     }
 
-    /// The caller must use documentID for the new independent EditorSession.
+    /// Use the returned snapshot's ID for the new independent EditorSession.
+    /// A capacity fallback can reuse a scanned ID only if no open tab owns it.
     /// A queued claim runs to completion once accepted; cancellation of its
     /// awaiting UI task must not be treated as confirmation that no copy exists.
-    func claim(_ recovered: RecoveredDraft, as documentID: UUID) async throws -> ClaimResult {
+    func claim(_ recovered: RecoveredDraft, as documentID: UUID, canReuseID: Bool = false) async throws -> ClaimResult {
         guard !isFinishing else { throw CoordinatorError.finishing }
         guard let generation = nextGeneration(documentID) else { throw CoordinatorError.generationExhausted }
         let old = recovered.snapshot
@@ -212,7 +216,8 @@ final class DraftRecoveryCoordinator {
             originPath: old.originPath, encodingHint: old.encodingHint, selection: old.selection, updatedAt: old.updatedAt)
         return try await withCheckedThrowingContinuation { continuation in
             let id = UUID()
-            requests[id] = .claim(recovered, snapshot, continuation); queue.append(.request(id)); pump()
+            requests[id] = .claim(recovered, snapshot, canReuseID: canReuseID, continuation)
+            queue.append(.request(id)); pump()
         }
     }
 
@@ -227,6 +232,7 @@ final class DraftRecoveryCoordinator {
     }
 
     private func nextGeneration(_ id: UUID) -> UInt64? {
+        guard id != reservedID else { return nil }
         let old = generations[id] ?? 0
         guard old < UInt64.max else {
             onEvent?(.issue(.init(documentID: id, operation: .save, error: CoordinatorError.generationExhausted)))
@@ -267,7 +273,13 @@ final class DraftRecoveryCoordinator {
                 guard let request = requests[id] else { continue }
                 switch request {
                 case .scan: start(.scan(id))
-                case .claim(let old, let snapshot, _): start(.claim(id, old, snapshot))
+                case .claim(let old, let snapshot, let canReuseID, _):
+                    // Recheck after queueing. A prior save, clear or claim
+                    // reserves that document ID for this entire instance.
+                    if canReuseID, generations[old.snapshot.documentID] == nil {
+                        reservedID = old.snapshot.documentID
+                    }
+                    start(.claim(id, old, snapshot))
                 case .discardRecovered(let reference, _): start(.discardRecovered(id, reference))
                 }
                 return
@@ -308,6 +320,7 @@ final class DraftRecoveryCoordinator {
 
     private func start(_ work: Work, decision: Pending? = nil) {
         let backend = backend
+        let transfer = reservedID == nil ? nil : backend.transferRecovered
         worker = Task.detached(priority: .utility) { [weak self] in
             let result: WorkResult
             switch work {
@@ -322,7 +335,15 @@ final class DraftRecoveryCoordinator {
                 catch { result = .scan(.failure(error)) }
             case .claim(_, let old, let snapshot):
                 do {
-                    try await backend.save(snapshot)
+                    do { try await backend.save(snapshot) }
+                    catch let error as DraftRecoveryError where error == .draftCountLimit || error == .totalLimit {
+                        guard let transfer else { throw error }
+                        let issue = try await transfer(old.reference).map {
+                            Issue(documentID: old.snapshot.documentID, operation: .recoveryCleanup, error: $0)
+                        }
+                        result = .claim(.success(.init(snapshot: old.snapshot, cleanupIssue: issue)))
+                        break
+                    }
                     var cleanupIssue: Issue?
                     do { try await backend.discardRecovered(old.reference) }
                     catch { cleanupIssue = .init(documentID: snapshot.documentID, operation: .recoveryCleanup, error: error) }
@@ -348,11 +369,14 @@ final class DraftRecoveryCoordinator {
             if case .failure(let error) = result { onEvent?(.issue(.init(documentID: nil, operation: .scan, error: error))) }
             if case .scan(let continuation) = requests.removeValue(forKey: id) { continuation.resume(with: result) }
         case (.claim(let id, _, let snapshot), .claim(let result)):
-            if case .claim(_, _, let continuation) = requests.removeValue(forKey: id) {
+            reservedID = nil
+            if case .claim(_, _, _, let continuation) = requests.removeValue(forKey: id) {
                 switch result {
                 case .success(let claim):
-                    if generations[snapshot.documentID] == snapshot.generation {
-                        onEvent?(.persisted(documentID: snapshot.documentID, generation: snapshot.generation))
+                    let accepted = claim.snapshot
+                    if accepted.documentID != snapshot.documentID { generations[accepted.documentID] = accepted.generation }
+                    if generations[accepted.documentID] == accepted.generation {
+                        onEvent?(.persisted(documentID: accepted.documentID, generation: accepted.generation))
                     }
                     if let issue = claim.cleanupIssue { onEvent?(.issue(issue)) }
                 case .failure(let error): onEvent?(.issue(.init(documentID: snapshot.documentID, operation: .claim, error: error)))

@@ -714,7 +714,8 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
                             await offerLongDraftExport(draft.snapshot)
                             continue
                         }
-                        let claimed = try await recovery.claim(draft, as: UUID())
+                        let unused = !sessions.contains { $0.id == draft.snapshot.documentID }
+                        let claimed = try await recovery.claim(draft, as: UUID(), canReuseID: unused)
                         let session = EditorSession(recovered: claimed.snapshot)
                         let select = focus?.allowsSelection(current) == true && opening.canSelect()
                         addSession(session, select: select)
