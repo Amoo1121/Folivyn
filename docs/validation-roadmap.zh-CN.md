@@ -2,9 +2,11 @@
 
 ## 2026 年 12 月 30 日验证进度
 
-[当前实现与验证范围](implementation-status.md)按功能链接自动测试和真实窗口验收。[本地检查记录](native-validation.md)包含 Debug、Release、英文禁网、简体中文禁网四轮结果及应用包体积。可运行 `./scripts/verify-local.sh` 复核这部分检查。
+[当前实现与验证范围](implementation-status.md)按功能链接自动测试和真实窗口验收。[本地检查记录](native-validation.md)包含 Debug、Release、英文禁网、简体中文禁网四轮结果及应用包体积。每轮 434 项测试全部通过。可运行 `./scripts/verify-local.sh` 复核这部分检查。
 
-[Finder 实测](quick-look-validation.md)与独立的离线控制器测试分别记录。Finder 按空格能看到 Python 和 JSON 源码，本机 CSV 由 Numbers 提供预览。[资源测量](resource-validation.md)覆盖空闲采样、文件打开、离屏绘制和实际写回。已补测新进程启动、已启动时打开文件、原生按键事件到文本视图绘制，以及 [VoiceOver 基础朗读和焦点](input-boundaries-validation.md)。磁盘冷缓存、硬件按键到屏幕显示、完整读屏流程、最低系统版本和分发签名公证仍需独立验证。
+[Finder 实测](quick-look-validation.md)与独立的离线控制器测试分别记录。Finder 按空格能看到 Python 和 JSON 源码，本机 CSV 由系统提供表格预览，双击则在 Folivyn 中打开。[资源测量](resource-validation.md)覆盖空闲采样、文件打开、离屏绘制和实际写回。已补测新进程启动、已启动时打开文件、原生按键事件到文本视图绘制，以及 [VoiceOver 基础朗读和焦点](input-boundaries-validation.md)。
+
+10 MiB 文件的 120 次按键事件到绘制的 P95 为 26.7 毫秒，其中一组 30 次的 P95 为 37.0 毫秒，超过目标。已验证应用内的原生文件拖入、只读卷和磁盘空间不足时的保存保护，以及写入时进程异常退出后的文件和草稿。Finder 跨应用拖动、磁盘冷缓存、硬件按键到屏幕显示、完整读屏流程、最低系统版本和分发签名公证仍需独立验证。
 
 ## 2026 年 10 月的验收基线与原始目标
 

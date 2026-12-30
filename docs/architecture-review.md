@@ -5,28 +5,29 @@ the places where file safety, responsiveness or testing suffer.** Revisit
 the editor engine if measured typing, layout or input correctness still
 fails on ordinary documents after those changes.
 
-## December results through `420012e`
+## December results through `cff0814`
 
 The December review retained the native engine. Open, Reload and Finder
 preview now share bounded reads. Each tab has a single editable source.
 The package still has zero external dependencies. The [verified local
-build](native-validation.md) takes 1.75 MiB including Quick Look. Four
-test runs passed with 392 cases each, including two network-denied
+build](native-validation.md) takes 2.31 MiB including Quick Look. Four
+test runs passed with 434 cases each, including two network-denied
 Release runs.
 
 | Responsibility | Code | Evidence |
 | --- | --- | --- |
 | Source, selection, history and dirty state | `EditorSession`, `SavedText` | A 10 MiB clean check fell from 83.6 to 3.3 ms at the median in [30-trial runs](resource-validation.md). An [optimized build test](preview-validation.md) exposed an accidental reference to mutable text. Explicit copying protects the reload confirmation. |
-| Tab identity and presentation | `DocumentTabs`, `EditorWindowContent`, `DocumentPresentation` | The same distinct names appear in [tabs, window and menus](navigation-validation.md). The CSV table and JSON tree are projections. Closing a tab cancels work and detaches callbacks. |
-| Opening and reloading | `DocumentOpenQueue`, `DocumentReload` | Open reads batches in order on a background worker. Reload checks the document revision and literal text again. A tab switch, edit or input composition can prevent late focus or replacement. [Native reload tests](preview-validation.md) include a changed disk encoding. |
-| Saving and export | `DocumentSavePanel`, `DocumentOperations`, `AtomicDocumentWriter` | [Tests](save-destination-validation.md) cover redirected names, concurrent changes, read-only files, metadata and failed writes. Export never adopts a baseline. Imported and recovered copies need a new name. |
+| Tab identity and presentation | `DocumentTabs`, `DocumentTabStrip`, `DocumentPresentation` | The same distinct names appear in [tabs, window and menus](navigation-validation.md). The CSV table and JSON tree are projections. Closing a tab cancels work and detaches callbacks. |
+| Window appearance | `EditorTheme`, `EditorToolbar`, `EditorStatusBar` | The [same views](localization-validation.md) draw both languages. The status bar uses the live line index and limits the work needed to count character columns. |
+| Opening and reloading | `DocumentOpenQueue`, `DocumentReload`, `ReloadSelection` | Open reads batches in order on a background worker. Reload checks the document revision and literal text again. A tab switch, edit or input composition can prevent late focus or replacement. [Native reload tests](preview-validation.md) include a changed disk encoding. The worker prepares a new line index so the caret can follow its logical line. |
+| Saving and export | `DocumentSave`, `DocumentSavePanel`, `DocumentOperations`, `AtomicDocumentWriter` | [Tests](save-destination-validation.md) cover redirected names, concurrent changes, read-only files, metadata and failed writes. Export never adopts a baseline. Imported and recovered copies need a new name. |
 | Bounded rendering | `TextLayoutBudget`, `SyntaxHighlighter` | A single enormous paragraph caused rapid memory growth in wrapped layout. [Measurements](resource-validation.md) support horizontal TextKit 1 layout for long editable paragraphs and a bounded preview above the limit. Ordinary text stays on TextKit 2. |
-| Finder | `QuickLookController`, `TextPreview`, `RegularFileReader` | [Five controller tests](quick-look-validation.md) cover offline behavior, cancellation and reappearance. Finder Space checks separately establish which provider macOS chose. |
+| Finder | `QuickLookController`, `TextPreview`, `RegularFileReader` | [Six controller tests](quick-look-validation.md) cover offline behavior, cancellation and reappearance. Finder Space checks separately establish which provider macOS chose. |
 
-The entry file went from 990 to 714 lines while features were added. The
-more important change is that a reload decision, a destination check or a
-window refresh can now be tested without starting the application delegate.
-The app still owns menus, close and quit decisions, and recovery orchestration.
+The main entry file has 805 lines, down from 990 at the start of the
+review. Tests exercise reload decisions, destination checks and window
+refreshes without starting the application delegate. The app still owns
+menus, close and quit decisions, and recovery orchestration.
 
 The save measurement used actual changes and the editor's text storage.
 On a local 10 MiB UTF-8 file, calculating the byte count and then
@@ -37,8 +38,11 @@ No permission, identity, metadata, sync or conflict check was removed.
 
 ### Follow-up measurements and remaining decisions
 
-- [Foreground timing](resource-validation.md) measured a 17.2 ms P95
-  for AppKit key events to draw on the original 10 MiB sample.
+- [Foreground timing](resource-validation.md#native-input-variability)
+  measured 26.7 ms P95 from AppKit events to drawing across 120 inputs
+  on the 10 MiB sample. One group of 30 exceeded the target at 37.0 ms.
+  The first checkpoint before the window changes recorded 17.2 ms.
+  Test the variability on more machines before changing the text engine.
   [A line index update](navigation-validation.md) keeps the gutter
   available after that sample grows past the open limit.
 - Existing-file Save [runs in the background](save-destination-validation.md)
