@@ -4,19 +4,25 @@ Folivyn uses English as its development language and includes Simplified Chinese
 
 ## December review, 2026-12-30
 
-At `836c67d` each locale has 229 interface strings, 15 file messages and six preview
+At `7546a5e` each locale has 239 interface strings, 15 file messages and six preview
 strings. The property lists have matching keys and no empty translations.
 The interface and file-message tests compare format placeholders. The
 suite checks singular and plural counts in recovery, CSV, JSON and preview
 status, plus localized suggested names for unsaved files.
 
-`./scripts/render-examples.sh` drew the welcome, source, table, JSON
-and partial preview views in both languages with networking denied.
+The ten added keys cover folding commands, per-line descriptions
+and hidden-line counts. The action labels are shared between the View
+menu and the accessibility actions on the text.
+
+`./scripts/render-examples.sh` drew the welcome, source, table, JSON,
+YAML and partial preview views in both languages with networking denied.
 The Quick Look controller also switched between a 320-point light view
 and a 560-point dark view without a change to system settings. The title,
-partial warning and footer fit in both languages. The eight images in the [English](../README.md) and
-[Simplified Chinese](../README.zh-CN.md) guides matched that output
-byte for byte.
+partial warning and footer fit in both languages. The ten editor images in the
+[English](../README.md) and [Simplified Chinese](../README.zh-CN.md)
+guides have the same rendered content. Two consecutive runs produced
+byte-identical PNGs. Older Python and CSV images differ from this run
+in the embedded color profile, with unchanged image data.
 
 `StatusBarAlignmentTests` draws matching labels and measures the center
 of the painted text. Before the change, encoding and line endings sat

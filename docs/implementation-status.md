@@ -3,7 +3,8 @@
 ## Current assessment, 2026-12-30
 
 The current implementation covers the core editor, tabs, manual reload,
-local syntax colors, CSV and JSON views, recovery and Finder preview.
+syntax colors, JSON/JSONC/YAML folding, CSV and JSON views, recovery,
+Finder icons and Quick Look preview.
 [Architecture review](architecture-review.md) explains which pieces were
 kept and where the code changed. The historical tables below describe
 the October starting point. Use this section for current status.
@@ -13,6 +14,8 @@ the October starting point. Use this section for current status.
 | E01–E06, F02–F06 | [Native editor](native-validation.md), [navigating files](navigation-validation.md), [input methods](input-boundaries-validation.md). Confirmed independent undo, tab reordering, recent files, zoom, find, reload and focus. Six native drops exercised the editor, table and tree. | Physical drags across apps and additional input methods remain unverified. VoiceOver has a limited speech and focus check. |
 | E07–E09, F07–F09, F16 | [Local scanners](syntax-validation.md), [text conversion](text-conversion-validation.md), [bounded preview](preview-validation.md). Manual GBK, GB18030 and unmarked UTF-16 import creates a new UTF-8 draft. | Highlighting is lexical. Very large files remain read-only. No automatic legacy encoding guesses. |
 | F01 | [Finder Space](quick-look-validation.md) showed the Folivyn header and matching content on 22 of 26 samples. Verified closing, reopening, switching and prefix limits. | Provider choice depends on macOS and installed software. CSV and three plain text samples used system previews on the test Mac. |
+| Source folding | [Editor checks](native-validation.md) cover hidden text, Find, zoom, undo and saving. [Finder Space](quick-look-validation.md) exercised folding in JSON and YAML. | Multiline blocks only. YAML uses indentation heuristics. Each preview starts expanded. |
+| Document icons | [Bundle and Finder checks](native-validation.md) cover 29 designs and 32 declarations, with all handler priorities kept at Alternate. | A content thumbnail, system resource or cached icon can take priority. |
 | F10, F11, G01 | [File changes](preview-validation.md), [drafts](recovery-validation.md) and [safe saves](save-destination-validation.md). Tested background reload, exact bytes, permissions, metadata, directory changes, redirected targets, case-sensitive APFS, read-only media, insufficient space and interrupted saves. | A writer may still race the last filesystem check. An abrupt exit can leave a hidden staged file. Power loss and other filesystem types remain unverified. |
 | F12–F15 | [Structured views](structured-views-validation.md). CSV cell changes use the same source undo. JSON search and navigation preserve token spelling, duplicate keys and order. | The tree is read-only. Complex input falls back to source within the text limits. |
 | G02–G04 | [Measurements](resource-validation.md) include 60-second samples and 30-trial opens. All four latest key runs met 30 ms P95. The combined P95 was 12.3 ms. | One earlier run exceeded 30 ms P95. Hardware input, compositor, Finder launch and cold-storage timing remain unmeasured. |

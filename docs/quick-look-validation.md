@@ -1,5 +1,23 @@
 # Finder Quick Look validation
 
+## Interactive JSON and YAML previews, 2026-12-30
+
+On macOS 26.5.1 the installed extension opened `Harbors.yaml` through
+Finder Space. The preview showed the read-only header and expanded
+source. Clicking the chevron at `stations` hid 13 lines and kept
+`archive` visible. Moving to `Forecast.json` opened a fresh preview.
+Folding `readings` hid eight lines while the closing bracket and
+`alert` remained visible. The input checksums were unchanged.
+
+The extension shares the editor's paragraph filter and indentation
+guides. Its source remains selectable and read-only. The same controller
+supports JSONC when macOS passes it such a file. Provider selection for
+`.jsonc` was not established by the JSON and YAML checks. The extension
+keeps the 200 KiB and 2,000-line prefix limits. The controller test
+switches files without closing the controller and verifies the next
+file opens fully expanded. The two network-denied runs exercise the
+controller directly. Finder was checked separately.
+
 ## Partial previews in a narrow window, 2026-12-30
 
 At `cff0814`, `./scripts/render-examples.sh` exercises the real

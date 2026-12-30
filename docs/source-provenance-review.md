@@ -130,28 +130,41 @@ their own provenance and license review. License and policy documents added afte
 the reviewed revision are outside this snapshot; a standard license text is not
 third-party application implementation code.
 
-## December 2026 application artwork
+## December 2026 application and document artwork
 
-`Sources/EditorApp/FolivynMark.swift` draws a geometric F and a baseline
-cursor from four pixel-aligned rectangles. The toolbar and welcome
-page use that code with dynamic ink and accent colors. The build script
-`scripts/draw-icon.sh` compiles the same shapes with `scripts/DrawIcon.swift`
-to place the graphite mark and indigo cursor on a porcelain tile.
-The build uses macOS `iconutil` to package ten local representations.
-The mark uses no external file, font or system symbol. The app requests
-standard control icons from AppKit by name at runtime.
+`Sources/EditorApp/FolivynMark.swift` constructs the F from three
+pixel-aligned bars and draws an angled pencil using a path and cap.
+It joins the cap to the shaft at small sizes. The toolbar and welcome
+page use the mark with dynamic colors. `scripts/DrawIcon.swift` adds a
+porcelain tile for the Dock. `scripts/DocumentIcon.swift` draws a folded
+sheet with the mark, a colored corner and, at larger sizes, a file label.
+These shapes were drawn for Folivyn without importing artwork, symbols,
+or source from another product.
 
-The generated icon was checked at small and large sizes and extracted back
-from the application bundle. This describes the implementation and inputs,
-without making a claim about similarity to every existing product mark.
+`scripts/draw-icon.sh` compiles the Swift drawing code locally. Core Text
+renders document labels with the system-installed Helvetica Neue Bold.
+No font files ship with the app. Standard controls elsewhere use AppKit
+at runtime. macOS `iconutil` packages ten application representations and
+six per document design. `Resources/Info.plist` maps 32 declarations to
+29 document designs. The build checks unpack those assets for inspection.
+
+## Source folding
+
+The changes from `b93fb6d` through `7546a5e` add a local UTF-16 scanner
+and a TextKit 2 paragraph filter shared with Quick Look. The implementation
+uses macOS SDK interfaces for text layout, controls and accessibility.
+No parser, grammar, example implementation or third-party package was
+imported. Regression inputs were written for this project. Reviewing this
+diff and its inputs does not establish worldwide originality or trademark
+clearance.
 
 ## Editor examples
 
-The README images in `docs/images` are documentation only. The icon is
-a PNG from the local icon generator. The other images show the app's
-own tab strip, editor area and status bar. The native window title bar
-and desktop are outside the capture. `scripts/render-examples.sh` runs
-`WindowRenderChecks` with network access denied, using the Python, CSV
-and JSON samples in that test file. All sample readings are invented.
-AppKit supplies standard system controls and typography at render time.
-No screenshots of third-party apps or user documents were used.
+The README images in `docs/images` are for documentation. The application
+icon and document lineup come from the same local drawing code as the app.
+The remaining images show Folivyn's own tab strip, editing area and status
+bar. The native title bar and desktop are outside the capture.
+`scripts/render-examples.sh` runs `WindowRenderChecks` with network access
+denied, using the Python, CSV, JSON and YAML fixtures in that test file.
+The readings are invented. AppKit supplies standard controls and typography.
+No screenshots of third-party apps or personal documents were used.
