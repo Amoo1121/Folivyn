@@ -4,11 +4,17 @@ Folivyn uses English as its development language and includes Simplified Chinese
 
 ## December review, 2026-12-30
 
-Each locale has 204 interface strings, 15 file messages and five preview
+At `2716cb3` each locale has 220 interface strings, 15 file messages and five preview
 strings. The property lists have matching keys and no empty translations.
 The interface and file-message tests compare format placeholders. The
 suite checks singular and plural counts in recovery, CSV, JSON and preview
 status, plus localized suggested names for unsaved files.
+
+`./scripts/render-examples.sh` drew the welcome, source, table, JSON
+and partial preview views in both languages with networking denied.
+The six editor images in the [English](../README.md) and
+[Simplified Chinese](../README.zh-CN.md) guides matched that output
+byte for byte.
 
 Run `./scripts/verify-local.sh` with Xcode to exercise both language
 preferences in separate network-denied Release processes. The tests

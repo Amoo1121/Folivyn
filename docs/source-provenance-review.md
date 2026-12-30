@@ -1,5 +1,27 @@
 # Source provenance review
 
+## Editor and artwork review, 2026-12-30
+
+At `2716cb3` the repository contained 175 tracked files and 130 commits
+with no merges or submodules. The editor, shared modules and extension
+had 68 Swift files (12,300 lines, including conditional diagnostics).
+There were 57 Swift test files (12,209 lines). These counts exclude the
+manifest and scripts. The seven PNGs under `docs/images` are the only
+tracked binary files.
+
+The review covered the changes since `420012e`, the tracked file list,
+module imports, source notices, URL references, package dependencies
+and generated resources. The product uses AppKit, CryptoKit, Darwin,
+Foundation, QuickLookUI and the project's own modules. The local icon
+generator uses Apple graphics frameworks. No third-party implementation,
+grammar, font or media source was identified in these changes.
+
+Regenerating the icon and all six published editor views from `2716cb3`
+produced byte-identical PNGs. The [artwork](#december-2026-application-artwork)
+and [editor examples](#editor-examples) sections describe the inputs.
+These checks establish reproducibility on this Mac. They cannot establish
+worldwide originality or exclude similarity to other work.
+
 ## Follow-up review, 2026-12-30
 
 At `420012e`, the repository contained 142 tracked files, all text, and

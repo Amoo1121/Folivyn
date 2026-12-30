@@ -1,5 +1,16 @@
 # Draft recovery validation
 
+## Installed editor, 2026-12-30
+
+The Simplified Chinese app built from `5e50916` ran with networking
+denied and an isolated recovery directory. Pasting an unsaved sample
+with Chinese, a supplementary character and both CRLF and LF produced
+a 452-byte snapshot with mode 0600. The stored text and UTF-16 caret
+position matched the live editor. Undoing the paste returned the blank
+tab to a clean state and removed the snapshot. The [save interruption
+checks](save-destination-validation.md#process-exit-during-save-december-30)
+separately exercise abrupt process termination.
+
 ## Imported JSON across languages, 2026-12-30
 
 The Simplified Chinese Release app imported a GB18030 JSON file, then wrote
