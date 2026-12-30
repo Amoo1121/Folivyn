@@ -200,14 +200,28 @@ open class FoldingTextView: NSTextView {
     /// Selection, Find, Go to Line and the JSON outline share this path.
     @objc private func selectionMoved() {
         guard language != nil else { return }
-        if !closed.isEmpty {
-            let selections = selectedRanges.map(\.rangeValue)
-            let count = closed.count
-            closed.removeAll { block in selections.contains(where: block.intersects) }
-            if closed.count != count { applyVisibility() }
-        }
+        if !closed.isEmpty { reveal(selectedRanges.map(\.rangeValue)) }
         needsDisplay = true
         viewportChanged()
+    }
+
+    private func reveal(_ ranges: [NSRange]) {
+        guard !closed.isEmpty, !hasMarkedText() else { return }
+        let count = closed.count
+        closed.removeAll { block in ranges.contains(where: block.intersects) }
+        if closed.count != count { applyVisibility() }
+    }
+
+    // Incremental Find asks to reveal a match while the find bar still
+    // owns focus. The actual selection notification can arrive much later.
+    open override func scrollRangeToVisible(_ range: NSRange) {
+        if range.length > 0 && range.location != NSNotFound { reveal([range]) }
+        super.scrollRangeToVisible(range)
+    }
+
+    open override func showFindIndicator(for range: NSRange) {
+        if range.location != NSNotFound { reveal([range]) }
+        super.showFindIndicator(for: range)
     }
 
     open override func shouldChangeText(in range: NSRange, replacementString: String?) -> Bool {

@@ -207,6 +207,21 @@ final class FoldingTextViewTests: XCTestCase {
     }
 
     @MainActor
+    func testFindCanRevealAHiddenRangeBeforeChangingSelection() async throws {
+        let fixture = try Fixture("first:\n  id: 1\nsecond:\n  id: 2\nend: true")
+        defer { fixture.close() }
+        try await fixture.waitUntilReady()
+        let view = fixture.view
+        XCTAssertTrue(view.performFold(.levelOne))
+        XCTAssertEqual(fixture.visible, [1, 3, 5])
+        let selection = view.selectedRange()
+        view.scrollRangeToVisible((view.string as NSString).range(of: "id: 2"))
+        XCTAssertEqual(fixture.visible, [1, 3, 4, 5])
+        XCTAssertEqual(view.selectedRange(), selection)
+        XCTAssertFalse(fixture.session.dirty)
+    }
+
+    @MainActor
     func testBoundaryDeletionAndLanguageChangeFailOpen() async throws {
         let fixture = try Fixture("name:\n  - value\nmore: true")
         defer { fixture.close() }
