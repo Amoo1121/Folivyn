@@ -19,22 +19,19 @@ enum EditorSymbol {
         NSGraphicsContext.current?.cgContext.endTransparencyLayer()
     }
 
-    static func file(_ url: URL?, readOnly: Bool) -> (String, NSColor) {
-        if readOnly { return ("doc.text.magnifyingglass", EditorTheme.secondary) }
+    static func file(_ url: URL?, readOnly: Bool) -> String {
+        if readOnly { return "doc.text.magnifyingglass" }
         switch url?.pathExtension.lowercased() {
-        case "csv", "tsv": return ("tablecells", EditorTheme.string)
-        case "json", "jsonc", "jsonl", "ndjson": return ("curlybraces", EditorTheme.number)
-        case "toml", "yaml", "yml", "ini", "conf", "env": return ("slider.horizontal.3", EditorTheme.variable)
+        case "csv", "tsv": return "tablecells"
+        case "json", "jsonc", "jsonl", "ndjson": return "curlybraces"
+        case "toml", "yaml", "yml", "ini", "conf", "env": return "slider.horizontal.3"
         default: break
         }
         switch SyntaxLanguage.forFile(url) {
-        case .none, .plainText: return ("doc.plaintext", EditorTheme.secondary)
-        case .markdown: return ("text.justify.left", EditorTheme.key)
-        case .shell: return ("terminal", EditorTheme.string)
-        case .html, .xml: return ("chevron.left.forwardslash.chevron.right", EditorTheme.number)
-        case .swift: return ("chevron.left.forwardslash.chevron.right", EditorTheme.number)
-        case .python: return ("chevron.left.forwardslash.chevron.right", EditorTheme.key)
-        default: return ("chevron.left.forwardslash.chevron.right", EditorTheme.keyword)
+        case .none, .plainText: return "doc.plaintext"
+        case .markdown: return "text.justify.left"
+        case .shell: return "terminal"
+        default: return "chevron.left.forwardslash.chevron.right"
         }
     }
 }
@@ -106,7 +103,7 @@ final class SymbolButton: NSButton {
         }
         if active || drawsBackground {
             (isHighlighted ? EditorTheme.selection : active ? EditorTheme.hover : EditorTheme.stripe).setFill()
-            let radius: CGFloat = size < 24 ? 5 : 8
+            let radius: CGFloat = size < 24 ? 3 : 5
             NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
         }
         guard let icon else { return }

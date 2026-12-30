@@ -233,7 +233,6 @@ private final class Entry: NSView, NSDraggingSource {
     private weak var context: TabContextMenu?
     var canDrag: (() -> Bool)?
     private var symbol: NSImage?
-    private var tint = EditorTheme.secondary
     private var label = NSAttributedString(string: "")
     private(set) var desiredWidth: CGFloat = 128
 
@@ -270,9 +269,8 @@ private final class Entry: NSView, NSDraggingSource {
     }
 
     private func configure() {
-        let (name, color) = EditorSymbol.file(tab.formatURL, readOnly: tab.readOnly)
+        let name = EditorSymbol.file(tab.formatURL, readOnly: tab.readOnly)
         symbol = EditorSymbol.image(tab.diskChanged ? "exclamationmark.triangle.fill" : name, size: 13)
-        tint = tab.diskChanged ? EditorTheme.warning : color
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingMiddle
         label = NSAttributedString(string: tab.title, attributes: [
@@ -315,14 +313,13 @@ private final class Entry: NSView, NSDraggingSource {
     override func draw(_ dirtyRect: NSRect) {
         if selected {
             EditorTheme.paper.setFill()
-            NSBezierPath(roundedRect: NSRect(x: 0, y: -9, width: bounds.width, height: bounds.height + 4),
-                         xRadius: 9, yRadius: 9).fill()
+            NSBezierPath(roundedRect: NSRect(x: 0, y: -5, width: bounds.width, height: bounds.height),
+                         xRadius: 5, yRadius: 5).fill()
             EditorTheme.accent.setFill()
-            NSBezierPath(roundedRect: NSRect(x: 13, y: 0, width: bounds.width - 26, height: 2),
-                         xRadius: 1, yRadius: 1).fill()
+            NSRect(x: 13, y: 0, width: bounds.width - 26, height: 2).fill()
         } else if hover {
             EditorTheme.hover.setFill()
-            NSBezierPath(roundedRect: bounds.insetBy(dx: 0, dy: 4), xRadius: 7, yRadius: 7).fill()
+            NSBezierPath(roundedRect: bounds.insetBy(dx: 0, dy: 4), xRadius: 4, yRadius: 4).fill()
         } else {
             EditorTheme.rule.setFill()
             NSRect(x: bounds.maxX - 1, y: 11, width: 1, height: bounds.height - 22).fill()
@@ -331,6 +328,7 @@ private final class Entry: NSView, NSDraggingSource {
             let factor = min(16 / symbol.size.width, 16 / symbol.size.height, 1)
             let rect = NSRect(x: 12, y: floor(bounds.midY - symbol.size.height * factor / 2),
                               width: symbol.size.width * factor, height: symbol.size.height * factor)
+            let tint = tab.diskChanged ? EditorTheme.warning : (selected ? EditorTheme.ink : EditorTheme.secondary)
             EditorSymbol.draw(symbol, in: rect, color: tint)
         }
         let text = NSMutableAttributedString(attributedString: label)
