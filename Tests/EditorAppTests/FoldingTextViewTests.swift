@@ -276,6 +276,33 @@ final class FoldingTextViewTests: XCTestCase {
     }
 
     @MainActor
+    func testManyFoldedSiblingsKeepTheScrollableDocumentBeyondTheFirstScreen() async throws {
+        for ending in ["", "\n", "\nend: true"] {
+            let source = (1...800).map { "entry\($0):\n  name: station" }.joined(separator: "\n") + ending
+            let fixture = try Fixture(source)
+            defer { fixture.close() }
+            try await fixture.waitUntilReady()
+            let view = fixture.view
+            XCTAssertTrue(view.performFold(.foldAll))
+            fixture.layout()
+            let clip = fixture.session.scrollView.contentView
+            XCTAssertGreaterThan(view.frame.height, 800 * 10, "The scroll thumb should represent all visible headers")
+            let nextPage = clip.bounds.offsetBy(dx: 0, dy: clip.bounds.height)
+            clip.scroll(to: clip.constrainBoundsRect(nextPage).origin)
+            fixture.session.scrollView.reflectScrolledClipView(clip)
+            fixture.layout()
+            XCTAssertEqual(clip.bounds.minY, nextPage.minY, accuracy: 1)
+            XCTAssertFalse(fixture.visible.contains(1))
+            XCTAssertTrue(fixture.visible.allSatisfy { !$0.isMultiple(of: 2) })
+            XCTAssertTrue(fixture.session.goToLine(1_599))
+            XCTAssertTrue(fixture.visible.contains(1_599))
+            XCTAssertTrue(view.performFold(.unfoldAll))
+            XCTAssertEqual(view.string, source)
+            XCTAssertFalse(fixture.session.dirty)
+        }
+    }
+
+    @MainActor
     func testCollapsingThousandsOfLinesNearTheBottomLeavesAUsableViewport() async throws {
         let source = "root:\n" + (1...4_000).map { "  item\($0): data\n" }.joined() + "next: true\n"
         let fixture = try Fixture(source)

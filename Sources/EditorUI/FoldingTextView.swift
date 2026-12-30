@@ -295,7 +295,16 @@ open class FoldingTextView: NSTextView {
         if !duringEdit {
             layout.invalidateLayout(for: manager.documentRange)
             needsLayout = true
-            if window != nil { layout.textViewportLayoutController.layoutViewport() }
+            if window != nil {
+                layout.textViewportLayoutController.layoutViewport()
+                // A filtered last paragraph can leave TextKit estimating
+                // just the current screen even with thousands of visible
+                // siblings. A zero-length end range restores the estimate
+                // without laying out the whole document.
+                if let map = foldMap, ranges.last?.upperBound == map.length {
+                    layout.ensureLayout(for: NSTextRange(location: manager.documentRange.endLocation))
+                }
+            }
         }
         enclosingScrollView?.verticalRulerView?.needsDisplay = true
     }
