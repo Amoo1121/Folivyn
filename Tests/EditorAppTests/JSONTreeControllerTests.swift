@@ -5,6 +5,47 @@ import XCTest
 
 final class JSONTreeControllerTests: XCTestCase {
     @MainActor
+    func testDeepBranchesKeepDisclosureAndKeyInsideTheirColumn() async throws {
+        _ = NSApplication.shared
+        let depth = 32
+        let text = String(repeating: #"{"nested":"#, count: depth) + #"{"pressure":1013.25}"#
+            + String(repeating: "}", count: depth)
+        let controller = JSONTreeController(snapshot: { (text, 1) }, selectSource: { _ in })
+        defer { controller.cancel() }
+        controller.refresh(immediately: true)
+        try await waitUntil { controller.displayedRevision == 1 }
+        let inspector = controller.inspector
+        let outline = inspector.outline
+        inspector.setFrameSize(NSSize(width: 280, height: 350))
+        inspector.layoutSubtreeIfNeeded()
+        controller.revealSourceRange((text as NSString).range(of: "1013.25"))
+        inspector.layoutSubtreeIfNeeded()
+        XCTAssertEqual(outline.selectedRow, depth + 1)
+        for width: CGFloat in [280, 680] {
+            inspector.setFrameSize(NSSize(width: width, height: 350))
+            inspector.layoutSubtreeIfNeeded()
+            let column = outline.rect(ofColumn: 0)
+            for row in [0, 1, 5, 10, 15, depth, depth + 1] {
+                let key = outline.frameOfCell(atColumn: 0, row: row)
+                let toggle = outline.frameOfOutlineCell(atRow: row)
+                XCTAssertGreaterThanOrEqual(key.width, 84)
+                XCTAssertLessThanOrEqual(key.maxX, column.maxX)
+                if row <= depth {
+                    XCTAssertFalse(toggle.isEmpty)
+                    XCTAssertGreaterThanOrEqual(toggle.minX, column.minX)
+                    XCTAssertLessThanOrEqual(toggle.maxX, key.minX + 2)
+                }
+            }
+        }
+        XCTAssertEqual(controller.selectedPointer?.value, String(repeating: "/nested", count: depth) + "/pressure")
+        let item = try XCTUnwrap(outline.item(atRow: depth))
+        outline.collapseItem(item)
+        XCTAssertEqual(outline.numberOfRows, depth + 1)
+        outline.expandItem(item)
+        XCTAssertEqual(outline.numberOfRows, depth + 2)
+    }
+
+    @MainActor
     func testInspectorFitsNarrowWindowsAndShowsTheMatchingEscapedPointer() async throws {
         _ = NSApplication.shared
         let text = #"{"a/b":{"~item":[{"key":"needle"}]},"safe":true}"#

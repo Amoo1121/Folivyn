@@ -13,13 +13,43 @@ final class JSONLabelCell: NSTextFieldCell {
     }
 }
 
+/// AppKit subtracts the full depth from the key width, which can turn the
+/// rectangle negative and hide the disclosure button in deep documents.
+/// Start with the native unindented bounds and move both controls together.
+@MainActor
+private final class JSONOutlineView: NSOutlineView {
+    private let markerWidth: CGFloat = 18
+
+    private func offset(for row: Int, cellWidth: CGFloat) -> CGFloat {
+        let available = max(0, cellWidth - markerWidth - 84)
+        let level = CGFloat(max(0, level(forRow: row)))
+        return min(available, level * min(13, max(5, floor(available / 7))))
+    }
+
+    override func frameOfCell(atColumn column: Int, row: Int) -> NSRect {
+        var frame = super.frameOfCell(atColumn: column, row: row)
+        guard column == 0, row >= 0, !frame.isEmpty else { return frame }
+        let shift = min(frame.width, markerWidth + offset(for: row, cellWidth: frame.width))
+        frame.origin.x += shift
+        frame.size.width -= shift
+        return frame
+    }
+
+    override func frameOfOutlineCell(atRow row: Int) -> NSRect {
+        let marker = super.frameOfOutlineCell(atRow: row)
+        guard row >= 0, !marker.isEmpty else { return marker }
+        let cell = super.frameOfCell(atColumn: 0, row: row)
+        return marker.offsetBy(dx: offset(for: row, cellWidth: cell.width), dy: 0)
+    }
+}
+
 /// A single two-column inspector beside the source. Adapt to the actual pane,
 /// including a user-dragged split and non-overlay macOS scroll bars.
 @MainActor
 final class JSONInspectorView: NSView {
     let scroll = NSScrollView()
     let search = NSSearchField()
-    let outline = NSOutlineView()
+    let outline: NSOutlineView = JSONOutlineView()
     let previous = NSButton()
     let next = NSButton()
     let copy = NSButton()
@@ -50,7 +80,7 @@ final class JSONInspectorView: NSView {
         outline.rowHeight = 29
         outline.usesAutomaticRowHeights = false
         outline.intercellSpacing = .zero
-        outline.indentationPerLevel = 13
+        outline.indentationPerLevel = 0
         outline.backgroundColor = EditorTheme.paper
         outline.usesAlternatingRowBackgroundColors = false
         outline.allowsMultipleSelection = false
@@ -110,7 +140,7 @@ final class JSONInspectorView: NSView {
         sizing = true
         defer { sizing = false }
         columnWidth = width
-        let first = keyWidth ?? max(118, min((width * 0.47).rounded(), width - minimumValueWidth))
+        let first = keyWidth ?? max(118, min(max(144, (width * 0.47).rounded()), width - minimumValueWidth))
         outline.tableColumns[0].width = first
         outline.tableColumns[1].width = max(minimumValueWidth, width - first)
     }
