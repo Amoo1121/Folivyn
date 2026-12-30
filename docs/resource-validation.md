@@ -72,6 +72,82 @@ dispatch, first Gatekeeper check, cold storage, hardware keyboard and
 final screen scanout. The key trial grew the file beyond the original
 indexing limit after its first keystroke.
 
+### Updated editor and visible data views
+
+The diagnostic code in `161eb2a` includes the window icon, tab strip,
+toolbar, live status bar, line indexing and background save support.
+It uses the same two Python fixtures and timing definitions above. Run
+`python3 scripts/measure-window.py /path/to/fixtures --mode data` to
+include the table, tree and read-only views. Each data run starts a
+new process, opens one unmeasured warm-up document, then alternates
+two fresh copies of the same fixture. Only the previous and current
+tabs coexist. The second copy has a different path, so every trial
+performs a real open. All times are in milliseconds.
+
+| Visible AppKit window, 30 trials each | P50 | P95 | Max | Load |
+| --- | ---: | ---: | ---: | ---: |
+| New process, 1 MiB Python, warm filesystem | 575.673 | 643.509 | 695.627 | 3.14 |
+| Running process, 1 MiB Python in a new tab | 24.207 | 37.620 | 45.797 | 3.04 |
+| 10 MiB, replace first character and draw | 13.403 | 21.720 | 22.286 | 2.96 |
+| 5 MiB CSV, 40,960 records | 318.194 | 336.677 | 358.822 | 2.66 |
+| 1 MiB JSON, 65,537 values | 180.924 | 184.936 | 190.010 | 3.23 |
+| 100 MiB log, first 2,000 lines | 37.133 | 44.887 | 45.219 | 3.60 |
+
+Data timing starts before enqueueing each file. A table or tree must
+have the expected record or value count and a visible row draw. The
+first and last visible rows must have a populated column view. The
+log requires a draw from a loaded, truncated preview of 200,000 bytes.
+Each measurement ends on the main queue after that draw pass. The
+preferred control must be first responder in a visible window. These
+measurements do not include the display compositor. The log workload
+does not read or search all 100 MiB.
+
+| Synthetic input | SHA-256 |
+| --- | --- |
+| `table-5m.csv` | `9fc71af5cdd8144cdf3483609eb1a675e6a3af9d6ef114fabe015ddd7a45ec9d` |
+| `tree-1m.json` | `24235ebe1c9c667f2e72dfb0b7196a47ab054bf4e25e69cc87efee158dc55b72` |
+| `log-100m.log` | `e0f335459302366a4f230d5b34113d67d99e491b560b8fbbc4e7cf014840251a` |
+
+### Native input variability
+
+Four independent launches each received 30 printable digits at the
+start of the 10 MiB source. The first trial exceeded the 30 ms P95
+goal. `25d4fb8` then added timestamps before and after AppKit's
+`keyDown` in the diagnostic build. The same timing endpoints were
+used throughout, and no slow events were removed.
+
+| Run | P50 | P95 | Max | Load |
+| --- | ---: | ---: | ---: | ---: |
+| Original, including two slow initial events | 12.293 | 37.041 | 40.032 | 2.96 |
+| With component times, A | 11.973 | 23.002 | 25.474 | 3.35 |
+| With component times, B | 10.050 | 27.767 | 34.462 | 3.34 |
+| With component times, C | 12.325 | 22.905 | 23.221 | 3.15 |
+| All 120 events | 12.019 | 26.714 | 40.032 | — |
+
+Three of 120 events exceeded 30 ms. In the three instrumented runs,
+delivery to the text view took 10.5–13.9 ms at P95, key handling took
+12.0–16.2 ms and the following redraw took 2.4–2.6 ms. These percentiles
+describe different events and cannot be summed. The original slower
+run has no component breakdown. The pooled P95 meets the goal, with
+run-to-run variation that warrants more hardware coverage.
+
+### Installed application, December 30
+
+The network-denied Simplified Chinese app with the production sources
+at `5e50916` ran in a private recovery directory. Two 60-second samples
+of the same process each used 61 readings. Between runs a temporary
+draft was created and undone. The Python tab opened through its default
+association, the blank tab closed and the line number control was ready
+before sampling resumed. The peak is cumulative from process launch.
+
+| One visible tab | Physical footprint (MiB) | Lifetime peak (MiB) | CPU time over 60 s | CPU (% of a core) |
+| --- | ---: | ---: | ---: | ---: |
+| Empty editor with launch hint | 46.52–49.58 | 110.36 | 4.74 ms | 0.0079 |
+| 10 MiB Python | 108.86–111.91 | 183.61 | 1.44 ms | 0.0024 |
+
+The 100 MiB empty-window budget applies after settling. Startup peaked
+above that level. The separate 250 MiB large-document target was met.
+
 ## Initial run on 2026-12-30
 
 Apple M4, macOS 26.5.1, Swift 6.3.3. The arm64 Release built from the code in
@@ -198,6 +274,25 @@ The earlier JSON run with a 120 ms typing delay on initial display took
 268.579 ms at the median and 294.298 ms at P95 to show the structure.
 Subsequent edits still coalesce. No stopwatch here measures first visible
 screen or key-to-display latency.
+
+### Updated offscreen drawing
+
+Repeated at `5e50916` with 30 iterations per file. These four rows
+use the same in-process harness and timing definitions as the earlier
+offscreen measurements. They exclude the title bar and toolbar.
+
+| Input | Ready P50 | Ready P95 | Drawn P50 | Drawn P95 | Drawn max |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 MiB Python | 9.712 | 10.286 | 27.102 | 28.094 | 31.427 |
+| 5 MiB CSV | 302.689 | 341.139 | 340.475 | 390.297 | 422.133 |
+| 1 MiB JSON | 167.336 | 175.641 | 209.764 | 222.139 | 227.504 |
+| 100 MiB log prefix | 29.672 | 50.232 | 47.682 | 66.209 | 69.260 |
+
+On the 10 MiB source the P95 was 6.715 ms for a clean-document query,
+0.018 ms for visible gutter labels and 17.598 ms for a single-character
+edit and offscreen draw. The window shares a single live dirty check
+between presentation and recovery scheduling for each synchronous
+change. Save, close and reload still check the live text independently.
 
 ### Extreme paragraphs
 
