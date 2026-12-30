@@ -46,6 +46,9 @@ final class DocumentReload {
         let task = Task.detached(priority: .userInitiated) { () throws -> Read in
             try Task.checkCancellation()
             let decision = try reader(original)
+            guard LocalDocumentURL.matches(decision.url, path: original.url.path) else {
+                throw DocumentFileError.externalConflict(original.url)
+            }
             guard case .editable(let file, _) = decision else { return (decision, nil) }
             try Task.checkCancellation()
             return (decision, ReloadSelection(from: source, index: index, to: file.text))
@@ -59,9 +62,6 @@ final class DocumentReload {
             session.reloadRequest = nil
             guard self.stillCurrent(session), isEligible() else { session.changed?(.presentation); return }
             switch result {
-            case .success((let decision, _)) where decision.url != original.url:
-                session.changed?(.presentation)
-                complete(.failed(DocumentFileError.externalConflict(original.url)))
             case .success((.editable(let file, let horizontal), let selection)):
                 session.reload(file, longLines: horizontal, placement: selection)
                 complete(.applied)

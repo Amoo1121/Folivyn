@@ -43,11 +43,14 @@ enum FileOpeningDecision: Sendable {
     /// A reload must not silently adopt a different document if the path
     /// now resolves through a new symlink. Open can still follow the new link.
     static func reload(_ file: LoadedTextFile) throws -> FileOpeningDecision {
-        guard file.url.resolvingSymlinksInPath() == file.url else {
+        let resolved = file.url.resolvingSymlinksInPath()
+        guard LocalDocumentURL.matches(resolved, path: file.url.path) else {
             throw DocumentFileError.externalConflict(file.url)
         }
+        // A case-only rename can change the spelling. A second redirect
+        // during the read must still fail, even on a case-insensitive volume.
         let result = try open(file.url)
-        if result.url != file.url {
+        if result.url != resolved {
             throw DocumentFileError.externalConflict(file.url)
         }
         return result

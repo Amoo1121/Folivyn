@@ -16,6 +16,47 @@ final class DocumentReloadTests: XCTestCase {
     override func tearDownWithError() throws { try FileManager.default.removeItem(at: folder) }
 
     @MainActor
+    func testExplicitReloadAfterCaseOnlyRenameAdoptsNewSpellingAndSnapshot() async throws {
+        _ = NSApplication.shared
+        let session = EditorSession(file: original)
+        defer { session.detach() }
+        session.startFileObservation()
+        let renamed = folder.appendingPathComponent("FILE.txt")
+        try FileManager.default.moveItem(at: original.url, to: renamed)
+        let external = try DocumentFile.save("external", to: renamed, encoding: .utf8BOM, overwriteExternalChanges: true)
+        guard FileManager.default.fileExists(atPath: original.url.path) else {
+            XCTAssertThrowsError(try FileOpeningDecision.reload(original))
+            return
+        }
+        let request = try XCTUnwrap(DocumentReload(session))
+        XCTAssertTrue(request.start(isEligible: { true }) { outcome in
+            guard case .applied = outcome else { return XCTFail("Unexpected reload result: \(outcome)") }
+        })
+        try await waitUntil { session.reloadRequest == nil && session.fileObservation?.isReading == false }
+        XCTAssertEqual(session.file?.diskSnapshot, external.diskSnapshot)
+        XCTAssertEqual(session.documentURL, external.url)
+        XCTAssertEqual(session.fileObservation?.observedURL, external.url)
+        XCTAssertEqual(session.textView.string, "external")
+        XCTAssertEqual(session.saveEncoding, .utf8BOM)
+        XCTAssertFalse(session.diskChanged)
+        session.textView.insertText("next ", replacementRange: NSRange(location: 0, length: 0))
+        XCTAssertTrue(DocumentSave.submit(session, among: [session]) { XCTFail("Unexpected conflict: \($0)") })
+        let pending = try XCTUnwrap(session.saveRequest)
+        let saved = await pending.finish()
+        XCTAssertTrue(saved)
+        XCTAssertEqual(try DocumentFile.read(renamed).text, "next external")
+
+        let unrelated = try DocumentFile.save("unrelated", to: folder.appendingPathComponent("other.txt"), encoding: .utf8)
+        let savedFile = try XCTUnwrap(session.file)
+        try FileManager.default.removeItem(at: renamed)
+        try FileManager.default.createSymbolicLink(at: original.url, withDestinationURL: unrelated.url)
+        XCTAssertThrowsError(try FileOpeningDecision.reload(savedFile)) {
+            XCTAssertEqual($0 as? DocumentFileError, .externalConflict(savedFile.url))
+        }
+        XCTAssertEqual(try DocumentFile.read(renamed).text, "unrelated")
+    }
+
+    @MainActor
     func testReloadKeepsSecondLineStartAfterLongerUnicodeHeader() async throws {
         _ = NSApplication.shared
         let before = "# 保存 🦊\r\n"
