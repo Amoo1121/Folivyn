@@ -1,5 +1,78 @@
 # Finder Quick Look validation
 
+## Partial previews in a narrow window, 2026-12-30
+
+At `cff0814`, `./scripts/render-examples.sh` exercises the real
+controller under denied network access in both English and Simplified
+Chinese. A warning at the top identifies a partial file. The footer
+keeps its encoding and the two limits. The earlier English layout
+expanded a requested 320-point window to 336.5 points. The new title,
+notice and footer fit at 320 points. The same controller then switches
+to a 560-point dark view and retains its source and syntax colors.
+The four renders matched a separate run byte for byte.
+
+A controller test changes from a truncated file to a short file and
+then repeats with a missing target. The notice disappears at the start
+of the next request and stays hidden after both results. The rendered
+test runs separately from the six ordinary controller tests. It changes
+the test window's appearance only.
+
+On the installed rebuild, Finder Space showed the new partial notice
+above a 2,099-byte Python sample with more than 2,000 lines. The footer
+showed UTF-8 and the limit of 200 KiB or 2,000 lines. The first lines
+included Chinese. A marker beyond the cutoff was absent. A neighboring
+38-byte Python file showed a Chinese and emoji string with no notice
+or limit. Five switches in both directions, including a close and reopen
+on the long file, displayed the correct state and left both hashes
+unchanged. The running extension came from `~/Applications`.
+
+With the short preview visible and the editor closed, 61 readings
+over 60 seconds showed a 29.72–29.78 MiB footprint, a 39.06 MiB
+lifetime peak and 0.47 ms of CPU time for the extension process.
+This sample followed repeated displays of 2,000 lines. The earlier
+file-type check below used much shorter inputs and a different
+process history, so the two samples cannot isolate the cost of the
+header.
+
+Open with Folivyn launched the short file. Double-clicking the long
+file opened it in a second editable tab. The marker was visible there.
+Command-Down, Command-R and a round trip to the other tab retained
+line 2,018, column 1 in the long file. Both files still matched their
+original hashes after quit.
+
+## Finder file types, 2026-12-30
+
+With the main app closed, Finder displayed 26 local samples in list
+order. The extension executable ran from the installation in
+`~/Applications` at `2716cb3`. Each positive result required the
+Folivyn read-only header and content from the selected file. The Open
+with button alone was insufficient.
+
+| Result | Samples |
+| --- | --- |
+| Folivyn, code and scripts | `.bash`, `.c`, `.cpp`, `.go`, `.h`, `.hpp`, `.java`, `.js`, `.ksh`, `.m`, `.py`, `.rs`, `.sh`, `.swift`, `.tsx`, `.zsh` |
+| Folivyn, data and text | `.json`, `.log`, `.md`, `.toml`, `.tsv`, `.yaml` |
+| System HTML table | `.csv` |
+| System text preview | Three `.txt` files with UTF-8, UTF-8 BOM and UTF-16 LE BOM |
+
+The Objective-C sample offered Open with Xcode while displaying the
+Folivyn preview. CSV and plain text offered Open with Folivyn while a
+different provider displayed them. A plain source preview does not
+imply language-specific highlighting. The sample with the TypeScript
+identifier used `.tsx`. No video type was reassigned.
+
+Seven quick Up presses ended on the expected TOML, and a later sequence
+ended on the Korn shell file. A switch to the log followed by immediate
+dismissal and reopening displayed the log. No cancellation latency was
+inferred from the time taken by the automation.
+
+The [resource sampler](resource-validation.md#how-to-reproduce) took
+61 readings of the extension over 60 seconds after those switches.
+The footprint ranged from 14.95 to 15.00 MiB, the lifetime peak was
+23.78 MiB and CPU time increased by 0.32 ms. The main editor was
+closed. These figures exclude Finder, cover one warm session and
+precede the updated header.
+
 ## Installed editor and provider, 2026-12-30
 
 Finder Space on a Python file showed the source and offered Open with
@@ -313,9 +386,11 @@ It excludes the main editor and Finder processes.
 
 ## Remaining acceptance
 
-- Extend the rebuilt Finder smoke check to repeated rapid switching across different files and recorded cancellation timing.
-- Verify the extension's first-use workflow under denied network access.
-- Verify Simplified Chinese extension UI, appearance changes, and all published file types.
-- Resolve or document provider selection for CSV and other overlapping types using actual Finder evidence.
-- Test installation on a fresh account/Mac, minimum supported macOS, and a signed/notarized distribution artifact.
-- Measure repeated latency and resource behavior using the validation roadmap's fixed scenarios.
+- Measure initial presentation and cancellation timing in the Finder host.
+- Verify first use in a separate offline Finder environment, including a
+  Simplified Chinese system and live system appearance changes. Controller
+  testing covers both languages and themes in an isolated process.
+- Check other registrations and hosts. The 26 samples do not exercise
+  every abstract or encoding-specific identifier in the manifest.
+- Test the minimum supported macOS and a notarized Developer ID build on
+  a fresh account or Mac.

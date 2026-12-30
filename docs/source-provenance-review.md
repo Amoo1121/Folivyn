@@ -2,10 +2,10 @@
 
 ## Editor and artwork review, 2026-12-30
 
-At `2716cb3` the repository contained 175 tracked files and 130 commits
+At `cff0814` the repository contained 176 tracked files and 134 commits
 with no merges or submodules. The editor, shared modules and extension
-had 68 Swift files (12,300 lines, including conditional diagnostics).
-There were 57 Swift test files (12,209 lines). These counts exclude the
+had 68 Swift files (12,344 lines, including conditional diagnostics).
+There were 58 Swift test files (12,338 lines). These counts exclude the
 manifest and scripts. The seven PNGs under `docs/images` are the only
 tracked binary files.
 
@@ -17,7 +17,9 @@ generator uses Apple graphics frameworks. No third-party implementation,
 grammar, font or media source was identified in these changes.
 
 Regenerating the icon and all six published editor views from `2716cb3`
-produced byte-identical PNGs. The [artwork](#december-2026-application-artwork)
+produced byte-identical PNGs. At `cff0814`, the six editor views
+still matched. The new opt-in preview examples use a synthetic Python
+file and AppKit, with no screen capture. The [artwork](#december-2026-application-artwork)
 and [editor examples](#editor-examples) sections describe the inputs.
 These checks establish reproducibility on this Mac. They cannot establish
 worldwide originality or exclude similarity to other work.

@@ -2,20 +2,20 @@
 
 ## Local build and tests, 2026-12-30
 
-Code revision `2716cb3`. Apple M4, macOS 26.5.1, Xcode 26.6, Apple Swift
+Code revision `cff0814`. Apple M4, macOS 26.5.1, Xcode 26.6, Apple Swift
 6.3.3. Reproduce with `./scripts/verify-local.sh` after closing the generated
 app. All four processes completed the same XCTest suite with zero failures
 and no skipped tests. Opt-in timing diagnostics are run separately.
 
 | Process | XCTest cases | Elapsed suite time |
 | --- | ---: | ---: |
-| Debug | 433 | 37.6 s |
-| Release | 433 | 32.9 s |
-| Release, network denied, English | 433 | 32.7 s |
-| Release, network denied, Simplified Chinese | 433 | 33.0 s |
+| Debug | 434 | 35.8 s |
+| Release | 434 | 32.8 s |
+| Release, network denied, English | 434 | 32.9 s |
+| Release, network denied, Simplified Chinese | 434 | 33.0 s |
 
 The two sandboxed processes selected the requested interface language and
-ran the five preview-controller tests as part of the suite. The controller
+ran the six preview-controller tests as part of the suite. The controller
 uses the same Swift source as the standalone extension. [Finder checks](quick-look-validation.md)
 record separate, interactive tests and provider selection. The [performance
 report](resource-validation.md) distinguishes offscreen measurements,
@@ -27,7 +27,7 @@ errors also passed. The package retains its Swift 5 language setting.
 Neither command exercises older SDKs.
 
 The release arm64 bundle contained 22 files, including the nested Quick
-Look extension and application icon, totaling 2,417,256 bytes (2.31 MiB).
+Look extension and application icon, totaling 2,418,076 bytes (2.31 MiB).
 Disk allocation was 2,424 KiB. Strict signature checks passed for the
 app and extension. The root and bundled MIT licenses matched byte for
 byte. The extension had its sandbox and user-selected read-only
@@ -35,8 +35,8 @@ entitlements. Both executables linked only to system libraries.
 
 | Local executable | SHA-256 |
 | --- | --- |
-| Folivyn | `44673938e88454950ddc2cdac4610cb0a092481e0bf2a88d284a5736a8b8e541` |
-| FolivynPreview | `fa4d897858095f120d816ca41b3a38cd65d6961262ed4cfb598f09b015f15cb8` |
+| Folivyn | `024d7fe605ef5f63b2dd72c7145716a645e14d47a48c1b7648c485a417ddbe91` |
+| FolivynPreview | `39f485e0395777a8b2ac79cddb635eb08717f8484a6de333bf8dabbeead78a85` |
 
 The local signature is ad hoc. Developer ID distribution, notarization,
 macOS 14, full VoiceOver workflows, cold storage and end-to-end
@@ -48,9 +48,10 @@ See the [acceptance map](implementation-status.md) for other limits.
 ## Installed application, 2026-12-30
 
 The app in `~/Applications` matched the verified bundle byte for byte.
-With the editor closed, Finder Space on a Python sample showed its
-source. The preview's Open with Folivyn button launched the installed
-executable. The [reload check](preview-validation.md#keeping-the-caret-on-reload-december-30)
+See the [updated Finder check](quick-look-validation.md) for the new
+read-only header. At `2716cb3`, with the editor closed, Finder Space on
+a Python sample showed its source. The preview's Open with Folivyn
+button launched the installed executable. The [reload check](preview-validation.md#keeping-the-caret-on-reload-december-30)
 used that process. A Finder double-click reused the same tab without
 changing its insertion point. The app exited with a clean document.
 
