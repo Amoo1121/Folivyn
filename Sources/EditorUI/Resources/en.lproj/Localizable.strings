@@ -28,6 +28,10 @@
 "action.reload" = "Reload";
 "action.close_tab" = "Close Tab";
 "menu.edit" = "Edit";
+"menu.view" = "View";
+"view.zoom_in" = "Zoom In";
+"view.zoom_out" = "Zoom Out";
+"view.actual_size" = "Actual Size";
 "action.undo" = "Undo";
 "action.redo" = "Redo";
 "action.cut" = "Cut";

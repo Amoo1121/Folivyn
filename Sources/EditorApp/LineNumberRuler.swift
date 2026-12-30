@@ -26,7 +26,7 @@ final class LineNumberRuler: NSRulerView {
     private var indexTask: Task<Void, Never>?
     private var generation: UInt64 = 0
     private var pendingRevision: UInt64?
-    private let labelFont = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+    private var labelFont = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
 
     init(textView: NSTextView, revision: @escaping () -> UInt64,
          builder: @escaping Builder = { try TextLineIndex.navigation($0) }) {
@@ -160,6 +160,12 @@ final class LineNumberRuler: NSRulerView {
         }
     }
 
+    func updateScale(_ scale: CGFloat) {
+        labelFont = .monospacedSystemFont(ofSize: min(18, max(10, 12 * scale)), weight: .regular)
+        if let currentIndex { updateWidth(for: currentIndex) }
+        needsDisplay = true
+    }
+
     private func updateWidth(for index: TextLineIndex) {
         let width = (String(index.lineCount) as NSString).size(withAttributes: [.font: labelFont]).width + 24
         let desired = max(48, ceil(width))
@@ -194,13 +200,13 @@ final class LineNumberRuler: NSRulerView {
         for label in visibleLabels() {
             let active = label.line == selectedLine
             let attributes: [NSAttributedString.Key: Any] = [
-                .font: active ? NSFont.monospacedSystemFont(ofSize: 12, weight: .semibold) : labelFont,
+                .font: active ? NSFont.monospacedSystemFont(ofSize: labelFont.pointSize, weight: .semibold) : labelFont,
                 .foregroundColor: active ? EditorTheme.accent : EditorTheme.subdued
             ]
             let number = String(label.line) as NSString
             let size = number.size(withAttributes: attributes)
-            let top = convert(NSPoint(x: 0, y: label.textY), from: textView).y
-            let point = NSPoint(x: bounds.maxX - size.width - 12, y: top + max(0, (label.height - size.height) / 2))
+            let row = convert(NSRect(x: 0, y: label.textY, width: 1, height: label.height), from: textView)
+            let point = NSPoint(x: bounds.maxX - size.width - 12, y: row.midY - size.height / 2)
             if NSRect(origin: point, size: size).intersects(rect) { number.draw(at: point, withAttributes: attributes) }
         }
     }

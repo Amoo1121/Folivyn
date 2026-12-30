@@ -17,6 +17,7 @@ enum EditorMain {
 final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate, NSUserInterfaceValidations {
     private var window: FolivynWindow!
     private let documents = DocumentTabs()
+    private lazy var zoom = EditorTextZoom(documents: documents)
     private var tabs: NSTabView { documents.view }
     private var content: EditorWindowContent!
     private var sessions: [EditorSession] { documents.sessions }
@@ -194,6 +195,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         addAction(L10n.text(.unindent), #selector(unindentLines), "[", to: edit)
         addAction(L10n.text(.toggleLineComment), #selector(toggleLineComment), "/", to: edit)
         addMenu(L10n.text(.editMenu), menu: edit, to: bar)
+        addMenu(zoom.menu.title, menu: zoom.menu, to: bar)
 
         documents.canNavigate = { [weak self] in
             guard let self, let window, !terminationPending else { return false }
