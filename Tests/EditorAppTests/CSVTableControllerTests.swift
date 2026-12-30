@@ -5,6 +5,66 @@ import XCTest
 
 final class CSVTableControllerTests: XCTestCase {
     @MainActor
+    func testHeaderChangesKeepTheVisibleRecordInPlaceEvenDuringReparse() async throws {
+        _ = NSApplication.shared
+        var source = (0..<90).map { row in
+            (0..<12).map { "r\(row)c\($0)" }.joined(separator: "\t")
+        }.joined(separator: "\n")
+        var revision: UInt64 = 0
+        let controller = CSVTableController(delimiter: .tab,
+            snapshot: { (source, revision) }, replace: { _, _, _, _ in false }, selectSource: { _ in })
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 380),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = controller.view
+        defer { controller.cancelParsing(); window.close() }
+        window.layoutIfNeeded()
+        try await settle(controller) { controller.refresh(immediately: true) }
+        let table = controller.tableView
+        let scroll = try XCTUnwrap(table.enclosingScrollView)
+        let clip = scroll.contentView
+        XCTAssertTrue(window.makeFirstResponder(table))
+        window.layoutIfNeeded()
+        let top = clip.bounds.minY
+        XCTAssertTrue(controller.setFirstRowAsHeader(true))
+        XCTAssertEqual(clip.bounds.minY, top, accuracy: 1)
+        XCTAssertTrue(controller.setFirstRowAsHeader(false))
+        XCTAssertEqual(clip.bounds.minY, top, accuracy: 1)
+        table.selectRowIndexes([35], byExtendingSelection: false)
+        XCTAssertTrue(controller.moveColumn(by: 10))
+        window.layoutIfNeeded()
+        let original = table.rect(ofRow: 35)
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: original.minY - clip.contentInsets.top))
+        scroll.reflectScrolledClipView(clip)
+        let x = table.visibleRect.minX
+        XCTAssertGreaterThan(x, 0)
+        XCTAssertEqual(clip.bounds.minY + clip.contentInsets.top, original.minY, accuracy: 1)
+
+        func checkSelection(row: Int, line: UInt = #line) {
+            window.layoutIfNeeded()
+            XCTAssertEqual(table.selectedRow, row, line: line)
+            XCTAssertEqual(table.visibleRect.minX, x, accuracy: 1, line: line)
+            XCTAssertEqual(clip.bounds.minY + clip.contentInsets.top, table.rect(ofRow: row).minY, accuracy: 1, line: line)
+            XCTAssertTrue(window.firstResponder === table, line: line)
+            XCTAssertEqual(controller.prepareEdit(row: table.selectedRow,
+                column: controller.selectedColumn)?.value, "r35c10", line: line)
+        }
+        XCTAssertTrue(controller.setFirstRowAsHeader(true))
+        checkSelection(row: 34)
+        source += "\nappended"
+        revision += 1
+        try await settle(controller) { controller.refresh(immediately: true) }
+        checkSelection(row: 34)
+        source += "\nnewer"
+        revision += 1
+        try await settle(controller) {
+            controller.refresh()
+            XCTAssertTrue(controller.setFirstRowAsHeader(false))
+        }
+        checkSelection(row: 35)
+    }
+
+    @MainActor
     func testResizingAndReparsingKeepAHandAdjustedWidth() async throws {
         _ = NSApplication.shared
         var revision: UInt64 = 0

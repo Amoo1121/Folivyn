@@ -104,7 +104,7 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
     private var editorMessage: NSTextField?
     private var currentEdit: CellEdit?
     private var preservedRecord: Int?
-    private var preservedScrollOrigin: NSPoint?
+    private var preservedSourceOrigin: NSPoint?
 
     static func delimiter(for url: URL?) -> CSVDelimiter? {
         switch url?.pathExtension.lowercased() {
@@ -283,10 +283,7 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
            parsed?.text.utf16.elementsEqual(captured.0.utf16) == true { return }
         if state == .loading, pendingRevision == captured.1,
            pendingText?.utf16.elementsEqual(captured.0.utf16) == true { return }
-        if parsed != nil {
-            preservedRecord = sourceRecordIndex(forDisplayRow: tableView.selectedRow)
-            preservedScrollOrigin = scrollView.contentView.bounds.origin
-        }
+        preserveSelectionAndScroll()
         parseTask?.cancel()
         generation &+= 1
         let request = generation
@@ -460,11 +457,11 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
         guard !hasPendingCellEdit else { return false }
         guard usesFirstRowAsHeader != enabled else { return true }
         _ = view
-        preservedRecord = sourceRecordIndex(forDisplayRow: tableView.selectedRow)
-        preservedScrollOrigin = scrollView.contentView.bounds.origin
+        preserveSelectionAndScroll()
         usesFirstRowAsHeader = enabled
         headerToggle.state = enabled ? .on : .off
         updateColumnTitles()
+        guard parsed != nil else { return true }
         tableView.reloadData()
         restoreSelectionAndScroll()
         updateSummary()
@@ -515,15 +512,35 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
         noticeStack.isHidden = false
     }
 
+    private var hiddenHeaderHeight: CGFloat {
+        usesFirstRowAsHeader ? tableView.rowHeight + tableView.intercellSpacing.height : 0
+    }
+
+    private func preserveSelectionAndScroll() {
+        // During a reparse the empty grid has no selection to capture. Keep
+        // the last source record and its position until new rows are ready.
+        guard parsed != nil else { return }
+        preservedRecord = sourceRecordIndex(forDisplayRow: tableView.selectedRow)
+        let clip = scrollView.contentView
+        var origin = clip.bounds.origin
+        if origin.y > -clip.contentInsets.top { origin.y += hiddenHeaderHeight }
+        preservedSourceOrigin = origin
+    }
+
     private func restoreSelectionAndScroll() {
         if let preservedRecord, let row = displayRow(forSourceRecord: preservedRecord) {
             tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         } else {
             tableView.deselectAll(nil)
         }
-        if let origin = preservedScrollOrigin {
-            scrollView.contentView.scroll(to: origin)
-            scrollView.reflectScrolledClipView(scrollView.contentView)
+        if var origin = preservedSourceOrigin {
+            let clip = scrollView.contentView
+            // A just-reloaded table can still report its empty frame until
+            // layout. AppKit also reserves a top inset for column headings.
+            tableView.layoutSubtreeIfNeeded()
+            origin.y -= hiddenHeaderHeight
+            clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: origin, size: clip.bounds.size)).origin)
+            scrollView.reflectScrolledClipView(clip)
         }
     }
 
