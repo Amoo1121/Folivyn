@@ -90,16 +90,13 @@ open class FoldingTextView: NSTextView {
         drawFoldGuides(in: dirtyRect)
     }
 
-    // NSTextView is normally exposed as a single accessibility element,
-    // so make commands available on the text itself as well as the buttons.
-    open override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
-        let native = super.accessibilityCustomActions()
-        guard foldMap != nil else { return native }
-        return (native ?? []) + FoldAction.allCases.filter(canPerformFold).map { action in
-            NSAccessibilityCustomAction(name: action.title) { [weak self] in
-                self?.performFold(action) ?? false
-            }
-        }
+    // NSTextView hides its subviews from accessibility clients. Present each
+    // visible arrow once, in reading order, without duplicating its count.
+    open override func accessibilityChildren() -> [Any]? {
+        let children = super.accessibilityChildren()
+        guard foldMap != nil, !hasMarkedText() else { return children }
+        let arrows = gutter.visibleButtons
+        return arrows.isEmpty ? children : (children ?? []) + NSAccessibility.unignoredChildren(from: arrows)
     }
 
     open override func viewDidMoveToWindow() {

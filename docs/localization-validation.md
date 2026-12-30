@@ -11,8 +11,9 @@ suite checks singular and plural counts in recovery, CSV, JSON and preview
 status, plus localized suggested names for unsaved files.
 
 The ten added keys cover folding commands, per-line descriptions
-and hidden-line counts. The action labels are shared between the View
-menu and the accessibility actions on the text.
+and hidden-line counts. The View menu offers level and bulk commands. Each visible block
+has one accessible button labeled with its action and source line. The
+adjacent count is another click target for the same action.
 
 `./scripts/render-examples.sh` drew the welcome, source, table, JSON,
 YAML and partial preview views in both languages with networking denied.

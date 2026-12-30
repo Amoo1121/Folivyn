@@ -199,7 +199,7 @@ final class FoldingTextViewTests: XCTestCase {
     }
 
     @MainActor
-    func testAccessibleCommandsAndGutterRemainCurrentThroughShortEdits() async throws {
+    func testAccessibleButtonsAndGutterRemainCurrentThroughShortEdits() async throws {
         let fixture = try Fixture("{\n  \"city\": \"Paris\"\n}", name: "city.json")
         defer { fixture.close() }
         try await fixture.waitUntilReady()
@@ -207,11 +207,19 @@ final class FoldingTextViewTests: XCTestCase {
         let view = fixture.view
         let original = view.textContainerInset
         let arrow = try XCTUnwrap(view.subviews.first { $0.accessibilityIdentifier() == "source-fold-1" })
-        func commands() -> [String] { (view.accessibilityCustomActions() ?? []).map(\.name) }
-        XCTAssertTrue(commands().contains(L10n.text(.fold)))
-        XCTAssertFalse(commands().contains(L10n.text(.unfoldAll)))
+        func commands() -> [String] {
+            fixture.layout()
+            return (view.accessibilityChildren() ?? []).compactMap { child in
+                guard let element = child as? NSAccessibilityProtocol,
+                      element.accessibilityRole() == .button else { return nil }
+                // AppKit can expose the button's cell as the press target.
+                let button = child as? NSButton ?? (child as? NSButtonCell)?.controlView as? NSButton
+                return button?.accessibilityLabel() ?? element.accessibilityLabel()
+            }
+        }
+        XCTAssertEqual(commands(), [L10n.format(.foldAtLine, 1)])
         XCTAssertTrue(view.performFold(.fold))
-        XCTAssertTrue(commands().contains(L10n.text(.unfold)))
+        XCTAssertEqual(commands(), [L10n.format(.unfoldAtLine, 1)])
         XCTAssertTrue(view.performFold(.unfoldAll))
         view.insertText("Lyon", replacementRange: (view.string as NSString).range(of: "Paris"))
         fixture.layout()
@@ -223,10 +231,10 @@ final class FoldingTextViewTests: XCTestCase {
         XCTAssertNil(view.foldMap)
         XCTAssertNil(arrow.superview)
         XCTAssertEqual(view.textContainerInset, original)
-        XCTAssertFalse(commands().contains(L10n.text(.fold)))
+        XCTAssertEqual(commands(), [])
         view.insertText("\"", replacementRange: NSRange(location: lastQuote.location, length: 0))
         fixture.layout()
-        XCTAssertTrue(commands().contains(L10n.text(.fold)))
+        XCTAssertEqual(commands(), [L10n.format(.foldAtLine, 1)])
         XCTAssertEqual(view.textContainerInset, original)
         XCTAssertEqual(view.string, "{\n  \"city\": \"Lyon\"\n}")
     }

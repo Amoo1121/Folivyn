@@ -127,6 +127,10 @@ final class FoldGutter {
     }
     private var buttons = [Control: FoldButton]()
 
+    var visibleButtons: [NSButton] {
+        buttons.values.filter { $0.badge == nil && !$0.visibleRect.isEmpty }.sorted { $0.tag < $1.tag }
+    }
+
     func update(in view: FoldingTextView) {
         guard let map = view.foldMap, !view.hasMarkedText() else { removeButtons(); return }
         let active = view.activeScope(in: map)
