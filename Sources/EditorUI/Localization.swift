@@ -119,6 +119,8 @@ public enum L10n {
         case caretPosition = "status.position"
         case selectionSize = "status.selection"
         case codeUnitCount = "status.units"
+        case welcomeHint = "welcome.hint"
+        case welcomeOpen = "welcome.open"
         case unsaved = "status.unsaved"
         case diskChanged = "status.disk_changed"
         case newDocument = "status.new_document"

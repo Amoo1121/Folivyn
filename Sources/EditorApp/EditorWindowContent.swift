@@ -14,17 +14,19 @@ final class EditorWindowContent: NSView {
     var openingIndicator: NSProgressIndicator { status.openingIndicator }
 
     let strip: DocumentTabStrip
+    let hint: LaunchHint
 
     init(documents: DocumentTabs, target: EditorApplication) {
         let tabs = documents.view
         toolbar = EditorToolbar(target: target)
         status = EditorStatusBar(target: target)
+        hint = LaunchHint(target: target)
         strip = DocumentTabStrip(documents: documents, target: target)
         strip.onClose = { [weak target] id in target?.closeTab(id: id) }
         super.init(frame: .zero)
         tabs.tabViewType = .noTabsNoBorder
         tabs.allowsTruncatedLabels = true
-        for view in [strip, tabs, status] {
+        for view in [strip, tabs, status, hint] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -37,6 +39,10 @@ final class EditorWindowContent: NSView {
             tabs.leadingAnchor.constraint(equalTo: leadingAnchor),
             tabs.trailingAnchor.constraint(equalTo: trailingAnchor),
             tabs.bottomAnchor.constraint(equalTo: status.topAnchor),
+            hint.topAnchor.constraint(equalTo: tabs.topAnchor),
+            hint.bottomAnchor.constraint(equalTo: tabs.bottomAnchor),
+            hint.leadingAnchor.constraint(equalTo: tabs.leadingAnchor),
+            hint.trailingAnchor.constraint(equalTo: tabs.trailingAnchor),
             status.leadingAnchor.constraint(equalTo: leadingAnchor),
             status.trailingAnchor.constraint(equalTo: trailingAnchor),
             status.bottomAnchor.constraint(equalTo: bottomAnchor),
@@ -64,6 +70,7 @@ final class EditorWindowContent: NSView {
         // A new same-name tab can change the title of the focused document.
         let title = L10n.format(.windowTitle, documents.title(for: current), L10n.appName)
         if window.title != title { window.title = title }
+        hint.show(over: documents.isEmptyLaunchTab(current) ? current : nil)
         guard current === session else { return }
         if window.representedURL != session.documentURL { window.representedURL = session.documentURL }
         if window.isDocumentEdited != dirty { window.isDocumentEdited = dirty }

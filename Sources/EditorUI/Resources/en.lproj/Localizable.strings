@@ -54,6 +54,8 @@
 "status.position" = "Ln %ld, Col %ld";
 "status.selection" = "%ld selected";
 "status.units" = "%@ (UTF-16)";
+"welcome.hint" = "Start typing or drop files here.";
+"welcome.open" = "Open File…";
 "status.unsaved" = "Unsaved";
 "status.disk_changed" = "File changed on disk. Reload or save a copy.";
 "status.new_document" = "New document";

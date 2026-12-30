@@ -38,6 +38,12 @@ final class DocumentTabs: NSObject, NSMenuItemValidation {
     private var rows: [UUID: Row] = [:]
     private weak var launchTab: EditorSession?
 
+    func isEmptyLaunchTab(_ session: EditorSession) -> Bool {
+        session === launchTab && sessions.count == 1 && current === session &&
+            session.documentURL == nil && session.revision == 0 && session.languageOverride == nil &&
+            session.textView.textStorage?.length == 0 && DocumentOperations.isReady(session)
+    }
+
     override init() {
         super.init()
         for (title, key, offset) in [(L10n.Key.previousTab, "[", -1), (.nextTab, "]", 1)] {
@@ -54,9 +60,7 @@ final class DocumentTabs: NSObject, NSMenuItemValidation {
         // Only the first foreground open, import or restoration can reuse
         // the placeholder. New, even if later closed, makes both tabs real.
         if select, session.documentURL != nil || session.requiresNewFile,
-           let empty = launchTab, sessions.count == 1, current === empty,
-           empty.documentURL == nil, empty.revision == 0, empty.languageOverride == nil,
-           DocumentOperations.isReady(empty), !empty.dirty, empty.textView.string.isEmpty {
+           let empty = launchTab, isEmptyLaunchTab(empty), !empty.dirty {
             remove(empty)
         }
         launchTab = isLaunchTab && sessions.isEmpty ? session : nil

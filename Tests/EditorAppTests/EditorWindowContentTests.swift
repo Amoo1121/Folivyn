@@ -5,6 +5,57 @@ import XCTest
 @testable import EditorApp
 
 final class EditorWindowContentTests: XCTestCase {
+    @MainActor
+    func testLaunchHintPassesThroughClicksAndLeavesAsSoonAsCompositionStarts() async throws {
+        try withWindow { window, tabs, content, _ in
+            let blank = EditorSession()
+            tabs.add(blank, isLaunchTab: true)
+            content.refresh(blank, in: tabs, recoveryUnavailable: false)
+            window.makeFirstResponder(blank.textView)
+            content.layoutSubtreeIfNeeded()
+            let hint = content.hint
+            XCTAssertFalse(hint.isHidden)
+            let button = hint.openButton
+            let click = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: content)
+            XCTAssertTrue(hint.hitTest(click) === button)
+            XCTAssertNil(hint.hitTest(NSPoint(x: click.x, y: click.y + 60)))
+            XCTAssertTrue(window.firstResponder === blank.textView)
+            XCTAssertEqual(button.action, #selector(EditorApplication.openDocument))
+            blank.textView.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0),
+                                         replacementRange: NSRange(location: NSNotFound, length: 0))
+            XCTAssertTrue(blank.textView.hasMarkedText())
+            XCTAssertTrue(hint.isHidden)
+            XCTAssertFalse(tabs.isEmptyLaunchTab(blank))
+            blank.textView.insertText("你", replacementRange: NSRange(location: NSNotFound, length: 0))
+            XCTAssertEqual(blank.textView.string, "你")
+            XCTAssertTrue(blank.dirty)
+            XCTAssertTrue(hint.isHidden)
+            blank.undoStack.undo()
+            content.refresh(blank, in: tabs, recoveryUnavailable: false)
+            XCTAssertTrue(hint.isHidden)
+        }
+    }
+
+    @MainActor
+    func testHintNeverCoversASavedEmptyFileOrAnExplicitNewTab() async throws {
+        try withWindow { _, tabs, content, folder in
+            let launch = EditorSession()
+            tabs.add(launch, isLaunchTab: true)
+            content.refresh(launch, in: tabs, recoveryUnavailable: false)
+            XCTAssertFalse(content.hint.isHidden)
+            let saved = try DocumentFile.save("", to: folder.appendingPathComponent("empty.py"), encoding: .utf8)
+            let file = EditorSession(file: saved)
+            tabs.add(file)
+            content.refresh(file, in: tabs, recoveryUnavailable: false)
+            XCTAssertEqual(tabs.sessions.count, 1)
+            XCTAssertTrue(content.hint.isHidden)
+            let next = EditorSession()
+            tabs.add(next)
+            content.refresh(next, in: tabs, recoveryUnavailable: false)
+            XCTAssertTrue(content.hint.isHidden)
+        }
+    }
+
     func testCaretUsesGraphemesAcrossCRLFAndBoundsWorkForLargeSelections() throws {
         let line = "👩🏽‍💻e\u{301}文件"
         let source = "文\r\n" + line + "\n" + String(repeating: "🙂", count: 3_000)
