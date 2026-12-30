@@ -12,7 +12,7 @@ Folivyn is a personal open-source project under active development. [Report a bu
 
 ## Features
 
-- **Multiple tabs.** Keep files open together, with separate undo histories, selections, and scroll positions.
+- **Multiple tabs.** Drag tabs to reorder them. Each file keeps its own undo history, selection, reading position and text size.
 - **Reload from disk.** Pick up changes made by other tools. Folivyn keeps your selection on the same lines when possible. If you have unsaved edits, cancel, discard them, or save a copy before reloading.
 - **Local syntax highlighting.** Read Python, Java, JavaScript, TypeScript, Swift, C/C++, Go, Rust, shell scripts, JSON, JSONC, YAML, TOML, SQL, Markdown, HTML, XML, and CSS with basic syntax colors. Other text formats open normally.
 - **Everyday code editing.** Logical line numbers, jump to line, per-tab language selection, multiline indentation, line-comment toggling, current-line shading, and bounded bracket hints.
@@ -45,6 +45,8 @@ For daily use, copy `build/Folivyn.app` to `~/Applications` and open it there on
 
 ## Using the editor
 
+Start typing on the [first page](docs/images/welcome.png), drop files into the window, or choose **Open Recent**. The first file replaces the untouched blank tab.
+
 | Action | Shortcut |
 | --- | --- |
 | New file | `⌘N` |
@@ -53,15 +55,20 @@ For daily use, copy `build/Folivyn.app` to `~/Applications` and open it there on
 | Save as | `⇧⌘S` |
 | Reload from disk | `⌘R` |
 | Close tab | `⌘W` |
+| Zoom text in / out | `⌘+` or `⌘=` / `⌘-` |
+| Reset text size | `⌘0` |
+| Go to line | `⌘L` |
 | Find / replace | `⌘F` / `⌥⌘F` |
 | Next / previous match | `⌘G` / `⇧⌘G` |
 | Find selected text | `⌘E` |
 | Previous / next tab | `⇧⌘[` / `⇧⌘]` |
 | Select one of the first nine tabs | `⌘1` – `⌘9` |
 
-The Tabs menu lists every open file. Tabs with the same name show the folders that distinguish them. Hover over a file tab to see its full path.
+**Tabs.** Drag a tab or use **Tabs → Move Tab Left** or **Move Tab Right**. The menu lists every file. Matching filenames show their distinguishing folders. Right-click a file tab to reveal it in Finder, copy its full path or filename, or close it.
 
-A dot marks unsaved changes. The status bar shows the document’s encoding, language, path and any detected external changes. Local file events update the external-change indicator, including atomic replacements. The app also checks when becoming active and before saving; reloading is manual.
+**Changes.** A dot marks unsaved edits. A warning triangle means the file changed on disk, even in a background tab. Both can appear at the same time. Folivyn checks local file events, checks again on activation and before saving, and waits for you to reload.
+
+**Text size.** The View menu scales the current tab’s source or read-only preview from 80% to 200%. The CSV grid and JSON tree keep their original size. Zoom lasts until you close the tab.
 
 Click the path in the status bar to reveal the file in Finder, the line and column to jump to another line, or the language to change syntax highlighting. Columns and selections count characters. If the text from the line start through the end of the selection exceeds 4,096 UTF-16 units, the bar switches to UTF-16 counts and labels them.
 
@@ -105,7 +112,7 @@ Drag the divider to give the source or tree more room. Select a tree node to loc
 
 ### Everyday editing
 
-File > Open Recent reopens successfully read files. Drop local regular files into the window to use the same open path; file URLs are never inserted into source text or a CSV cell draft. A drop accepts at most 32 files.
+**File → Open Recent** uses the macOS recent documents list. You can drop up to 32 local files at once. Folivyn opens them in tabs and keeps their paths out of the source text and any CSV cell draft.
 
 Use `⌘L` to jump to a logical line; soft wrapping does not add line numbers. The status bar reports existing line endings without converting them. Edit > Convert Line Endings explicitly converts CR/LF/CRLF in the whole document to LF, CRLF, or CR as one undoable edit; it does not save the file. Edit > Language overrides filename detection for the current tab, including an explicit Plain text option. `⌘]` / `⌘[` add / remove four-space indentation, and `⌘/` toggles the language's line comment. JSON and plain text do not guess a comment syntax.
 
