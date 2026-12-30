@@ -99,7 +99,9 @@ final class DocumentPresentation {
                         revision: revision, actionName: L10n.text(.editCell)) ?? false
                 }, selectSource: select)
         } else if kind == .json {
-            json = JSONTreeController(snapshot: snapshot, selectSource: select, strings: StructuredViewStrings.json())
+            json = JSONTreeController(snapshot: snapshot, selectSource: select,
+                sourceSelection: { [weak session] in session?.textView.selectedRange() },
+                strings: StructuredViewStrings.json())
         }
         rebuild()
     }

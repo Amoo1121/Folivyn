@@ -51,6 +51,7 @@ final class JSONTreeController: NSViewController, NSOutlineViewDataSource,
     private var errorButton: NSButton { inspector.showError }
     private let snapshot: Snapshot
     private let selectSource: (NSRange) -> Void
+    private let sourceSelection: () -> NSRange?
     private let strings: Strings
     private let parser: Parser
     private var parseTask: Task<Void, Never>?
@@ -66,10 +67,12 @@ final class JSONTreeController: NSViewController, NSOutlineViewDataSource,
     private(set) var parseError: JSONStructureError?
 
     init(snapshot: @escaping Snapshot, selectSource: @escaping (NSRange) -> Void,
+         sourceSelection: @escaping () -> NSRange? = { nil },
          strings: Strings = Strings(),
          parser: @escaping Parser = { try JSONStructure.parse($0) }) {
         self.snapshot = snapshot
         self.selectSource = selectSource
+        self.sourceSelection = sourceSelection
         self.strings = strings
         self.parser = parser
         super.init(nibName: nil, bundle: nil)
@@ -183,6 +186,11 @@ final class JSONTreeController: NSViewController, NSOutlineViewDataSource,
                 // Do not recursively expand a potentially 100,000-node tree.
                 self.outlineView.expandItem(root, expandChildren: false)
                 self.status.stringValue = self.strings.ready(parsed.nodeCount)
+                // The caret can move while parsing. Read its current position
+                // only after the revision check, leaving a fresh file unselected.
+                if let range = self.sourceSelection(), range != NSRange() {
+                    self.revealSourceRange(range)
+                }
                 self.beginSearch()
             case .failure(let error):
                 self.showFailure(error, in: text)
@@ -424,8 +432,11 @@ final class JSONTreeController: NSViewController, NSOutlineViewDataSource,
 
     /// Optional source-to-tree navigation; does not feed a selection back to source.
     func revealSourceRange(_ range: NSRange) {
-        guard isCurrent, let rootItem,
-              let item = rootItem.deepestItem(containing: range.location) else { return }
+        guard isCurrent, let rootItem else { return }
+        guard let item = rootItem.deepestItem(containing: range) else {
+            outlineView.deselectAll(nil)
+            return
+        }
         _ = reveal(tokenRange: item.node.tokenRange)
     }
 
@@ -556,11 +567,15 @@ final class JSONTreeItem: NSObject {
         return child(at: index).item(with: tokenRange)
     }
 
-    func deepestItem(containing location: Int) -> JSONTreeItem? {
-        guard location >= node.tokenRange.location, location < NSMaxRange(node.tokenRange) else { return nil }
-        guard let index = childIndex(containing: location) else { return self }
+    func deepestItem(containing range: NSRange) -> JSONTreeItem? {
+        guard range.location >= node.tokenRange.location, range.location < NSMaxRange(node.tokenRange),
+              range.length >= 0, range.length <= NSMaxRange(node.tokenRange) - range.location else { return nil }
+        // A key and value share a row. A selection spanning multiple rows
+        // belongs to their enclosing container, even if it starts inside a key.
+        guard let index = childIndex(containing: range.location),
+              range.length <= NSMaxRange(childSourceRange(at: index)) - range.location else { return self }
         let child = child(at: index)
-        return child.deepestItem(containing: location) ?? child
+        return child.deepestItem(containing: range) ?? child
     }
 }
 

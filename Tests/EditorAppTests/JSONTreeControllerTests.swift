@@ -5,6 +5,73 @@ import XCTest
 
 final class JSONTreeControllerTests: XCTestCase {
     @MainActor
+    func testReparseFollowsTheLatestSourceSelectionWithoutMovingFocusOrEditingText() async throws {
+        _ = NSApplication.shared
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let text = #"{"items":[{"name":"Nice","code":1234}]}"#
+        let session = EditorSession(file: try DocumentFile.save(text, to: url, encoding: .utf8))
+        defer { session.detach() }
+        let presentation = try XCTUnwrap(session.presentation)
+        let controller = try XCTUnwrap(presentation.json)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 380),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = presentation.view
+        defer { window.close() }
+        let source = session.textView
+        XCTAssertTrue(window.makeFirstResponder(source))
+        try await waitUntil { controller.displayedRevision == session.revision }
+        XCTAssertNil(controller.selectedPointer)
+
+        source.setSelectedRange((text as NSString).range(of: "Nice"))
+        XCTAssertEqual(controller.selectedPointer?.value, "/items/0/name")
+        source.insertText("苏州🦊", replacementRange: source.selectedRange())
+        let caret = source.selectedRange()
+        XCTAssertNil(controller.selectedPointer)
+        try await waitUntil { controller.displayedRevision == session.revision }
+        XCTAssertEqual(controller.selectedPointer?.value, "/items/0/name")
+        XCTAssertEqual(source.selectedRange(), caret)
+        XCTAssertTrue(window.firstResponder === source)
+
+        source.insertText("市", replacementRange: caret)
+        let range = (source.string as NSString).range(of: "1234")
+        source.setSelectedRange(range)
+        XCTAssertNil(controller.displayedRevision)
+        try await waitUntil { controller.displayedRevision == session.revision }
+        XCTAssertEqual(controller.selectedPointer?.value, "/items/0/code")
+        XCTAssertEqual(source.selectedRange(), range)
+        XCTAssertTrue(window.firstResponder === source)
+        XCTAssertEqual(source.string, #"{"items":[{"name":"苏州🦊市","code":1234}]}"#)
+        XCTAssertEqual(try Data(contentsOf: url), Data(text.utf8))
+    }
+
+    @MainActor
+    func testSourceSelectionUsesTheSmallestNodeContainingTheWholeRange() async throws {
+        _ = NSApplication.shared
+        let text = #"{"items":[{"a":"狐狸🦊","b":2},{"c":3}],"last":false}  "#
+        let source = text as NSString
+        let controller = JSONTreeController(snapshot: { (text, 1) },
+            selectSource: { _ in XCTFail("Following a source selection must not change it") })
+        defer { controller.cancel() }
+        controller.refresh(immediately: true)
+        try await waitUntil { controller.displayedRevision == 1 }
+
+        for (selection, pointer) in [
+            (#""a":"狐狸🦊""#, "/items/0/a"),
+            (#"狐狸🦊","b":2"#, "/items/0"),
+            (#""b":2},{"c""#, "/items"),
+            (#""c":3}],"last""#, "")
+        ] {
+            controller.revealSourceRange(source.range(of: selection))
+            XCTAssertEqual(controller.selectedPointer?.value, pointer, selection)
+        }
+        controller.revealSourceRange(NSRange(location: source.length, length: 0))
+        XCTAssertNil(controller.selectedPointer, "Trailing whitespace has no pointer to copy")
+        XCTAssertTrue(controller.inspector.copy.isHidden)
+    }
+
+    @MainActor
     func testDeepBranchesKeepDisclosureAndKeyInsideTheirColumn() async throws {
         _ = NSApplication.shared
         let depth = 32
