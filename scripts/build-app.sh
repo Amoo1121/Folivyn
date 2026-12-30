@@ -17,6 +17,8 @@ mkdir -p "$preview_path/Contents/MacOS" "$preview_path/Contents/Resources"
 cp "$binary_dir/Folivyn" "$staged_app/Contents/MacOS/Folivyn"
 cp Resources/Info.plist "$staged_app/Contents/Info.plist"
 cp LICENSE "$staged_app/Contents/Resources/LICENSE"
+xcrun swift scripts/DrawIcon.swift "$packaging_dir/Folivyn.iconset"
+iconutil -c icns "$packaging_dir/Folivyn.iconset" -o "$staged_app/Contents/Resources/Folivyn.icns"
 for component in EditorUI EditorCore; do
     ditto "$binary_dir/Folivyn_$component.bundle" "$staged_app/Contents/Resources/Folivyn_$component.bundle"
     ditto "$binary_dir/Folivyn_$component.bundle" "$preview_path/Contents/Resources/Folivyn_$component.bundle"

@@ -86,3 +86,16 @@ patent or trademark clearance. Future contributions and dependency changes need
 their own provenance and license review. License and policy documents added after
 the reviewed revision are outside this snapshot; a standard license text is not
 third-party application implementation code.
+
+## December 2026 application artwork
+
+The folded F in the application icon is drawn in `scripts/DrawIcon.swift`.
+That file defines its outlines, colors, shading and sizes. The build runs it
+locally and packages the ten raster representations using macOS `iconutil`.
+It does not read another app's artwork, use fonts, embed system symbols in
+the mark, or download assets. The editor requests its ordinary control icons
+from AppKit by name at runtime. These remain platform resources.
+
+The generated icon was checked at small and large sizes and extracted back
+from the application bundle. This describes the implementation and inputs,
+without making a claim about similarity to every existing product mark.

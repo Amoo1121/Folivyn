@@ -55,6 +55,17 @@ app=build/Folivyn.app
 preview="$app/Contents/PlugIns/FolivynPreview.appex"
 codesign --verify --deep --strict "$app"
 cmp LICENSE "$app/Contents/Resources/LICENSE"
+icon="$(plutil -extract CFBundleIconFile raw "$app/Contents/Info.plist")"
+[[ "$icon" == Folivyn.icns && -s "$app/Contents/Resources/$icon" ]] || fail "missing application icon"
+icon_preview="$(mktemp -d "$scratch/icon.XXXXXX")"
+iconutil -c iconset "$app/Contents/Resources/$icon" -o "$icon_preview/Folivyn.iconset"
+for points in 16 32 128 256 512; do
+    for suffix in "" "@2x"; do
+        [[ -s "$icon_preview/Folivyn.iconset/icon_${points}x${points}${suffix}.png" ]] \
+            || fail "missing icon representation $points $suffix"
+    done
+done
+rm -rf "$icon_preview"
 [[ "$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$preview/Contents/Info.plist")" == com.apple.quicklook.preview ]] \
     || fail "missing Quick Look entry point"
 codesign --display --entitlements - --xml "$preview" > "$scratch/preview-entitlements.plist"

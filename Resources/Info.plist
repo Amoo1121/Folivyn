@@ -5,6 +5,7 @@
     <key>CFBundleIdentifier</key><string>io.github.amoo1121.Folivyn</string>
     <key>CFBundleName</key><string>Folivyn</string>
     <key>CFBundleDisplayName</key><string>Folivyn</string>
+    <key>CFBundleIconFile</key><string>Folivyn.icns</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
     <key>CFBundleVersion</key><string>1</string>
