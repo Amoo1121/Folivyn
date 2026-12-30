@@ -82,6 +82,7 @@
 "syntax.limit" = "Plain text above %ld KiB, %ld lines or %ld syntax spans";
 "status.dense_syntax" = "Too many syntax spans · Plain text mode";
 
+"view.document" = "Document View";
 "view.source" = "Source";
 "view.table" = "Table";
 "view.tree" = "Tree";

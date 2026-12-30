@@ -82,6 +82,7 @@
 "syntax.limit" = "超过 %ld KiB、%ld 行或 %ld 个语法标记时使用纯文本";
 "status.dense_syntax" = "语法标记过多 · 纯文本模式";
 
+"view.document" = "文档视图";
 "view.source" = "源码";
 "view.table" = "表格";
 "view.tree" = "树";

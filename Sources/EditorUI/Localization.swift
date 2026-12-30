@@ -151,6 +151,7 @@ public enum L10n {
         case ok = "action.ok"
         case plainText = "syntax.plain_text"
         case highlightingLimit = "syntax.limit"
+        case documentView = "view.document"
         case sourceView = "view.source"
         case tableView = "view.table"
         case treeView = "view.tree"

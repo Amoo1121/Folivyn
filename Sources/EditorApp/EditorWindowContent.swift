@@ -7,54 +7,38 @@ import EditorUI
 @MainActor
 final class EditorWindowContent: NSView {
     let status = NSTextField(labelWithString: "")
-    let saveButton: NSButton
-    let reloadButton: NSButton
-    let viewMode = NSSegmentedControl()
+    let toolbar: EditorToolbar
+    var saveButton: NSToolbarItem { toolbar.save }
+    var reloadButton: NSToolbarItem { toolbar.reload }
+    var viewMode: NSSegmentedControl { toolbar.viewMode }
     let openingIndicator = NSProgressIndicator()
 
     let strip: DocumentTabStrip
 
     init(documents: DocumentTabs, target: EditorApplication) {
         let tabs = documents.view
+        toolbar = EditorToolbar(target: target)
         strip = DocumentTabStrip(documents: documents, target: target)
         strip.onClose = { [weak target] id in target?.closeTab(id: id) }
-        let open = NSButton(title: L10n.text(.open), target: target, action: #selector(EditorApplication.openDocument))
-        saveButton = NSButton(title: L10n.text(.save), target: target, action: #selector(EditorApplication.saveDocument))
-        reloadButton = NSButton(title: L10n.text(.reload), target: target, action: #selector(EditorApplication.reloadDocument))
         super.init(frame: .zero)
-        let toolbar = NSStackView()
-        toolbar.orientation = .horizontal
-        toolbar.spacing = 8
-        for button in [open, saveButton, reloadButton] {
-            button.bezelStyle = .rounded
-            toolbar.addArrangedSubview(button)
-        }
-        viewMode.segmentCount = 2
-        viewMode.setLabel(L10n.text(.sourceView), forSegment: 0)
-        viewMode.trackingMode = .selectOne
-        viewMode.target = target
-        viewMode.action = #selector(EditorApplication.changeViewMode(_:))
-        viewMode.setAccessibilityIdentifier("document-view-mode")
-        toolbar.addArrangedSubview(viewMode)
         openingIndicator.style = .spinning
         openingIndicator.controlSize = .small
         openingIndicator.isDisplayedWhenStopped = false
-        toolbar.addArrangedSubview(openingIndicator)
         tabs.tabViewType = .noTabsNoBorder
         tabs.allowsTruncatedLabels = true
         status.font = .systemFont(ofSize: 11)
         status.textColor = .secondaryLabelColor
         status.lineBreakMode = .byTruncatingMiddle
-        for view in [toolbar, strip, tabs, status] {
+        for view in [strip, tabs, status, openingIndicator] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
         NSLayoutConstraint.activate([
-            toolbar.topAnchor.constraint(equalTo: topAnchor, constant: 10),
-            toolbar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
-            toolbar.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -14),
-            toolbar.heightAnchor.constraint(equalToConstant: 30),
-            strip.topAnchor.constraint(equalTo: toolbar.bottomAnchor, constant: 8),
+            openingIndicator.widthAnchor.constraint(equalToConstant: 16),
+            openingIndicator.heightAnchor.constraint(equalToConstant: 16),
+            openingIndicator.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            openingIndicator.centerYAnchor.constraint(equalTo: status.centerYAnchor),
+            strip.topAnchor.constraint(equalTo: topAnchor),
             strip.leadingAnchor.constraint(equalTo: leadingAnchor),
             strip.trailingAnchor.constraint(equalTo: trailingAnchor),
             strip.heightAnchor.constraint(equalToConstant: 40),
@@ -63,7 +47,7 @@ final class EditorWindowContent: NSView {
             tabs.trailingAnchor.constraint(equalTo: trailingAnchor),
             tabs.bottomAnchor.constraint(equalTo: status.topAnchor, constant: -7),
             status.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
-            status.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            status.trailingAnchor.constraint(equalTo: openingIndicator.leadingAnchor, constant: -7),
             status.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -9),
             status.heightAnchor.constraint(equalToConstant: 16)
         ])
@@ -71,6 +55,11 @@ final class EditorWindowContent: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let window { toolbar.install(in: window) }
+    }
 
     func showOpening(_ url: URL?) {
         guard let url else {
@@ -96,13 +85,7 @@ final class EditorWindowContent: NSView {
         guard current === session else { return }
         if window.representedURL != session.documentURL { window.representedURL = session.documentURL }
         if window.isDocumentEdited != dirty { window.isDocumentEdited = dirty }
-        reloadButton.isEnabled = session.documentURL != nil && session.reloadRequest == nil && session.saveRequest == nil
-        saveButton.isEnabled = !session.isReadOnly && session.saveRequest?.isCancelling != true
-        viewMode.isHidden = session.presentation?.supportsStructure != true
-        if !viewMode.isHidden {
-            viewMode.setLabel(session.presentation?.structureTitle ?? "", forSegment: 1)
-            viewMode.selectedSegment = session.presentation?.showsStructure == true ? 1 : 0
-        }
+        toolbar.update(for: session)
         let text = statusText(for: session, dirty: dirty, recoveryUnavailable: recoveryUnavailable)
         if status.stringValue != text {
             status.stringValue = text

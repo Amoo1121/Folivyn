@@ -127,10 +127,16 @@ final class EditorWindowContentTests: XCTestCase {
             content.refresh(session, in: tabs, recoveryUnavailable: false)
             XCTAssertEqual(content.viewMode.selectedSegment, 0)
             content.layoutSubtreeIfNeeded()
-            for view in [content.saveButton, content.reloadButton, content.viewMode, content.openingIndicator] {
-                let frame = content.convert(view.bounds, from: view)
-                XCTAssertTrue(content.bounds.contains(frame), "\(frame) vs \(content.bounds)")
+            let toolbar = try XCTUnwrap(window.toolbar)
+            for action in [content.saveButton, content.reloadButton, content.toolbar.find] {
+                XCTAssertTrue(toolbar.items.contains(action))
+                XCTAssertNotNil(action.image)
+                XCTAssertNotNil(action.toolTip)
+                XCTAssertNotNil(action.action)
             }
+            XCTAssertTrue(toolbar.items.contains { $0.view === content.viewMode })
+            let indicator = content.convert(content.openingIndicator.bounds, from: content.openingIndicator)
+            XCTAssertTrue(content.bounds.contains(indicator))
             content.showOpening(nil)
             XCTAssertNil(content.openingIndicator.toolTip)
         }

@@ -235,6 +235,12 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         item.keyEquivalentModifierMask = modifiers
     }
 
+    @objc func findSource() {
+        let item = NSMenuItem()
+        item.tag = NSTextFinder.Action.showFindInterface.rawValue
+        performTextFinderAction(item)
+    }
+
     @objc private func performTextFinderAction(_ sender: NSMenuItem) {
         // The find bar's field can be first responder. Always search this tab's
         // document, rather than a field editor or another session's text view.
