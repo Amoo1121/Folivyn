@@ -9,7 +9,7 @@ import XCTest
 /// desktop capture, no shared recent files and no changes to system appearance.
 final class WindowRenderChecks: XCTestCase {
     private enum Example: String {
-        case welcome, code = "Weather.py", table = "Cities.csv", tree = "Forecast.json", log = "Stations.log"
+        case welcome, code = "Weather.py", table = "Cities.csv", tree = "Forecast.json", log = "Stations.log", config = "Harbors.yaml"
 
         var dark: Bool { self == .tree || self == .log }
 
@@ -18,6 +18,7 @@ final class WindowRenderChecks: XCTestCase {
             case .welcome: NSSize(width: 800, height: 480)
             case .code: NSSize(width: 932, height: 628)
             case .table: NSSize(width: 932, height: 394)
+            case .config: NSSize(width: 784, height: 554)
             case .tree: NSSize(width: 980, height: 554)
             case .log: NSSize(width: 600, height: 390)
             }
@@ -59,7 +60,8 @@ final class WindowRenderChecks: XCTestCase {
             try entries.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
             documents.add(EditorSession(readOnlyURL: url))
         } else {
-            for (name, text) in Self.files {
+            let files = example == .config ? Array(Self.files.prefix(1)) + [(chosen, Self.config)] + Self.files.suffix(2) : Self.files
+            for (name, text) in files {
                 let url = workspace.appendingPathComponent(name)
                 let file = try DocumentFile.save(text, to: url, encoding: .utf8)
                 documents.add(EditorSession(file: file))
@@ -76,6 +78,9 @@ final class WindowRenderChecks: XCTestCase {
             case .welcome: return current.lineRuler.currentIndex != nil && !content.hint.isHidden
             case .table: return current.presentation?.csv?.parsed?.revision == current.revision
             case .log: return current.presentation?.preview?.preview?.truncated == true
+            case .config:
+                return current.textView.canPerformFold(.levelTwo) && current.lineRuler.currentIndex != nil &&
+                    current.textView.textStorage?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == EditorTheme.key
             case .tree, .code:
                 let text = current.textView.string as NSString
                 let range = text.range(of: example == .tree ? "19.1" : "from dataclasses")
@@ -83,7 +88,7 @@ final class WindowRenderChecks: XCTestCase {
                       let storage = current.textView.textStorage else { return false }
                 let color = storage.attribute(.foregroundColor, at: range.location, effectiveRange: nil) as? NSColor
                 if example == .tree {
-                    return current.presentation?.json?.structure != nil && color == EditorTheme.number
+                    return current.presentation?.json?.structure != nil && color == EditorTheme.number && current.textView.canPerformFold(.fold)
                 }
                 return color == EditorTheme.keyword
             }
@@ -128,7 +133,14 @@ final class WindowRenderChecks: XCTestCase {
             let range = (current.textView.string as NSString).range(of: "19.1")
             current.textView.setSelectedRange(range)
             tree.revealSourceRange(range)
+            XCTAssertTrue(current.textView.performFold(.levelOne))
+            current.textView.setSelectedRange(range)
             XCTAssertEqual(tree.selectedPointer?.value, "/readings/1/value")
+        } else if example == .config {
+            XCTAssertTrue(current.goToLine(14))
+            let button = try XCTUnwrap(current.textView.subviews.compactMap { $0 as? NSButton }.first { $0.tag == 3 })
+            button.performClick(nil)
+            XCTAssertTrue(current.textView.canPerformFold(.unfoldAll))
         } else if example == .code {
             let line = (current.textView.string as NSString).range(of: "return round")
             guard line.location != NSNotFound else { return XCTFail("Missing example function") }
@@ -156,6 +168,34 @@ final class WindowRenderChecks: XCTestCase {
             try bytes.write(to: output.appendingPathComponent("weather-compact.png"), options: .withoutOverwriting)
         }
     }
+
+    private static let config = """
+    network:
+      region: atlantic
+      refresh: 15
+      notifications:
+        enabled: true
+        timezone: Europe/Lisbon
+        threshold: 20
+      stations:
+        - name: Harbor Point
+          sensors:
+            temperature:
+              units: celsius
+              precision: 1
+            humidity:
+              units: percent
+              precision: 0
+        - name: North Pier
+          sensors:
+            wind:
+              units: knots
+              precision: 1
+    archive:
+      format: csv
+      interval: daily
+
+    """
 
     private static let files: [(String, String)] = [
         ("Journal.md", "# Field journal\n\n- Record temperature\n- Compare tides\n"),

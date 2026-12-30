@@ -10,6 +10,10 @@ private enum AppIcon {
         let folder = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         try write(folder, document: nil)
         guard CommandLine.arguments.count == 3 else { return }
+        if CommandLine.arguments[2] == "--examples" {
+            try examples(at: folder.deletingLastPathComponent().appendingPathComponent("documents.png"))
+            return
+        }
         // The Info.plist is the single inventory of Finder artwork.
         struct BundleInfo: Decodable {
             struct FileType: Decodable { let CFBundleTypeIconFile: String }
@@ -36,11 +40,29 @@ private enum AppIcon {
             for scale in [1, 2] {
                 let name = "icon_\(points)x\(points)" + (scale == 2 ? "@2x" : "") + ".png"
                 let url = folder.appendingPathComponent(name)
-                let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
-                CGImageDestinationAddImage(destination, render(pixels: points * scale, document: document), nil)
-                guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
+                try save(render(pixels: points * scale, document: document), at: url)
             }
         }
+    }
+
+    private static func save(_ image: CGImage, at url: URL) throws {
+        let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
+    }
+
+    /// A transparent strip of the same 128 pt artwork for the two READMEs.
+    private static func examples(at url: URL) throws {
+        let labels: [String?] = [nil, "PY", "SWIFT", "JSON", "YAML", "CSV", "MD", "TXT"]
+        let side = 128
+        let canvas = CGContext(data: nil, width: labels.count * side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+                               space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        for (index, label) in labels.enumerated() {
+            let icon = render(pixels: side, document: label.map(DocumentIcon.init))
+            canvas.draw(icon, in: CGRect(x: index * side, y: 0, width: side, height: side))
+        }
+        try save(canvas.makeImage()!, at: url)
     }
 
     private static func color(_ rgb: Int, _ alpha: CGFloat = 1) -> CGColor {

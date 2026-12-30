@@ -10,7 +10,8 @@ scratch="$PWD/build/RenderChecks"
 mkdir -p "$scratch"
 output="$(mktemp -d "$scratch/examples.XXXXXX")"
 xctest="$(xcrun --find xctest)"
-./scripts/draw-icon.sh "$output/Folivyn.iconset"
+./scripts/draw-icon.sh "$output/Folivyn.iconset" --examples
+[[ -s "$output/documents.png" ]]
 iconutil -c icns "$output/Folivyn.iconset" -o "$output/Folivyn.icns"
 cp "$output/Folivyn.iconset/icon_128x128@2x.png" "$output/folivyn.png"
 swift build --build-tests --scratch-path "$scratch" --disable-automatic-resolution -Xswiftc -DFOLIVYN_RENDER_CHECKS
@@ -30,11 +31,11 @@ render() {
 }
 for language in en zh-Hans; do
     export FOLIVYN_SHOT_DIR="$output/$language"
-    for example in welcome Weather.py Cities.csv Forecast.json Stations.log; do
+    for example in welcome Weather.py Cities.csv Forecast.json Harbors.yaml Stations.log; do
         render "$example" EditorAppTests.WindowRenderChecks/testEditorWindow
     done
     render QuickLook QuickLookControllerTests.PreviewRenderChecks/testPreviewWindow
-    for file in welcome welcome-compact weather weather-compact cities forecast stations quick-look-light quick-look-dark; do
+    for file in welcome welcome-compact weather weather-compact cities forecast harbors stations quick-look-light quick-look-dark; do
         [[ -s "$output/$language/$file.png" ]] || exit 1
     done
 done

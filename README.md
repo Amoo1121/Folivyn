@@ -17,7 +17,8 @@ Folivyn is a personal open-source project under active development. [Report a bu
 - **Local syntax highlighting.** Read Python, Java, JavaScript, TypeScript, Swift, C/C++, Go, Rust, shell scripts, JSON, JSONC, YAML, TOML, SQL, Markdown, HTML, XML, and CSS with basic syntax colors. Other text formats open normally.
 - **Everyday code editing.** Logical line numbers, jump to line, per-tab language selection, multiline indentation, line-comment toggling, current-line shading, and bounded bracket hints.
 - **Find and replace.** Use the native find bar for literal search, next/previous matches, and replacement within the current tab.
-- **Finder Quick Look.** The bundled extension provides a read-only, syntax-colored source preview. Python, JSON, Swift, Go, and Rust have been verified through Finder's Space key; provider selection for other types depends on macOS and installed apps.
+- **Source folding.** Collapse multiline blocks in JSON, JSONC and YAML. Indent guides trace each level and highlight the block at the caret.
+- **Finder Quick Look.** The bundled extension provides a read-only, syntax-colored source preview. Finder Space has been tested with Python, JSON, YAML, Swift, Go and Rust. macOS chooses the provider.
 - **CSV and TSV tables.** Read fields as text and edit cells with the same Undo history as the source. Switch delimiters and toggle a display header without changing the file.
 - **JSON navigation.** Browse a collapsible tree beside the source, search keys and values, and copy unambiguous JSON Pointers. Duplicate keys and original number spellings remain intact.
 - **Local draft recovery.** Periodic snapshots of unsaved text can be restored as independent tabs after an interrupted session, without overwriting the original files.
@@ -43,6 +44,10 @@ The script builds an arm64 release app and signs it locally. It selects `/Applic
 
 For daily use, copy `build/Folivyn.app` to `~/Applications` and open it there once. To make it your editor for a file type, select a sample in Finder, press `⌘I`, choose **Open with → Folivyn**, then **Change All**. Check the file kind first. For example, macOS may treat `.ts` as video even when the file contains TypeScript. You can always open an individual file from Folivyn with `⌘O`.
 
+![Folivyn and its Python, Swift, JSON, YAML, CSV, Markdown and plain text document icons](docs/images/documents.png)
+
+Document icons use a colored corner and a format label. Small sizes keep just the corner and the F with its pencil. Finder may show a thumbnail, a system icon or a cached icon instead. Folivyn never writes icons into your files.
+
 ## Using the editor
 
 Start typing on the [first page](docs/images/welcome.png), drop files into the window, or choose **Open Recent**. The first file replaces the untouched blank tab.
@@ -58,6 +63,7 @@ Start typing on the [first page](docs/images/welcome.png), drop files into the w
 | Zoom text in / out | `⌘+` or `⌘=` / `⌘-` |
 | Reset text size | `⌘0` |
 | Go to line | `⌘L` |
+| Fold / unfold current block | `⌥⌘[` / `⌥⌘]` |
 | Find / replace | `⌘F` / `⌥⌘F` |
 | Next / previous match | `⌘G` / `⇧⌘G` |
 | Find selected text | `⌘E` |
@@ -84,6 +90,7 @@ English is the default language. Simplified Chinese is included. The interface f
 - A paragraph over **204,800 UTF-16 units** switches its tab to horizontal scrolling until closed. Over **2,097,152 units**, files open in read-only preview and edits that would create such a paragraph are refused. An older recovery draft above that limit can be exported in full.
 - CSV/TSV table views support **5 MiB** of decoded UTF-8 text, **100,000 records**, **256 columns**, and **250,000 fields**. Each cell is text; formulas are not executed and numbers are not inferred. Missing fields must be added in Source.
 - JSON trees support **1 MiB** of decoded UTF-8 text, **128 nested containers**, and **100,000 values**. Trees are read-only; edit the source to change JSON. Invalid or over-budget structures keep their source editable. JSONC remains source-only.
+- Source folding handles up to **1,048,576 UTF-16 units**, **50,000 lines** and **128 levels**. Larger files still show the source. YAML folding follows common indentation patterns and does not validate the document.
 - Quick Look reads at most **200 KiB** of encoded text or **2,000 lines**, marks truncated previews, and rejects invalid encoding or binary controls. It never edits or runs the file.
 
 The main window also offers read-only previews bounded to **200 KiB** or **2,000 lines** for larger files. Use `⌘F` to search only the displayed text. Reload reads a fresh preview. Editing, replacement and saving are disabled. Binary or invalid text is shown as unavailable without replacement decoding. Symbolic links are saved through to their targets; files with multiple hard links must be saved to a new location. Saving checks for external changes, but simultaneous writes by other processes can still race the final check and replacement.
@@ -92,9 +99,19 @@ The main window also offers read-only previews bounded to **200 KiB** or **2,000
 
 Launch the built app once. In Finder, select a file and press Space. The **Folivyn · Read-only preview** header identifies this extension. **Partial preview** means you are seeing only the beginning of the file. The footer shows the encoding and the limit of 200 KiB or 2,000 lines.
 
+JSON, JSONC and YAML open fully expanded in Folivyn’s preview. Click a chevron to collapse a block. Click the chevron or the hidden line count to expand it. Closing the preview clears the folds.
+
 macOS chooses the preview provider separately from the default editor. For example, Finder displayed a system table for CSV even when double-clicking the file opened Folivyn. The app never changes your defaults. See [Quick Look setup and verification](docs/quick-look-validation.md) for registration and tested file types.
 
 ### Structured files
+
+#### Folding JSON, JSONC and YAML
+
+Click a chevron beside a line number to collapse a block. Here `notifications` hides three lines, and the stronger guide marks the current `humidity` block. Click **3 lines** to reopen it. For an overview, choose **View → Fold to Level 1** or **Fold to Level 2**. You can also fold or unfold all blocks.
+
+![YAML with the notifications block folded and the active humidity sensor highlighted](docs/images/yaml.png)
+
+Line numbers stay tied to the source. Find, Go to Line and navigation from the JSON tree reveal hidden matches. Saving keeps all the text. Reloading clears the folds.
 
 #### CSV and TSV
 
@@ -108,7 +125,7 @@ Empty files open in Source so you can start typing. Choose **Show in Source** to
 
 Drag the divider to give the source or tree more room. Select a tree node to locate its exact token or select source text to reveal its containing node. Search keys and values, then press `Return` or `⇧Return` to step through matches. **Copy JSON Pointer** is disabled for ambiguous paths through duplicate keys.
 
-![A temperature selected in both JSON source and its tree, with the full pointer below](docs/images/json.png)
+![Folded location and a temperature selected in both the JSON source and tree](docs/images/json.png)
 
 ### Everyday editing
 
@@ -172,7 +189,7 @@ This runs Debug and Release, repeats the Release tests with networking denied in
 
 Run `./scripts/render-examples.sh` to render editor and Quick Look examples in both languages from synthetic files. It prints a new output directory under `build/RenderChecks`.
 
-`EditorApp` owns the AppKit interface. `EditorUI` provides shared highlighting and translations. `EditorCore` handles files and text models. `QuickLookController` lets the tests exercise the extension source. See the [architecture review](docs/architecture-review.md) for design decisions and their trade-offs.
+`EditorApp` owns the AppKit interface. `EditorUI` shares highlighting, folding and translations with Quick Look. `EditorCore` handles files and text models. `QuickLookController` lets the tests exercise the extension source. See the [architecture review](docs/architecture-review.md) for design decisions and their trade-offs.
 
 See the [native acceptance record](docs/native-validation.md) for tested file-handling and editing flows, offline checks, and verification limits.
 The [structured-view validation record](docs/structured-views-validation.md) covers CSV/JSON edits, navigation, and their remaining acceptance work.
