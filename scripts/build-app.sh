@@ -17,8 +17,11 @@ mkdir -p "$preview_path/Contents/MacOS" "$preview_path/Contents/Resources"
 cp "$binary_dir/Folivyn" "$staged_app/Contents/MacOS/Folivyn"
 cp Resources/Info.plist "$staged_app/Contents/Info.plist"
 cp LICENSE "$staged_app/Contents/Resources/LICENSE"
-./scripts/draw-icon.sh "$packaging_dir/Folivyn.iconset"
-iconutil -c icns "$packaging_dir/Folivyn.iconset" -o "$staged_app/Contents/Resources/Folivyn.icns"
+./scripts/draw-icon.sh "$packaging_dir/Folivyn.iconset" Resources/Info.plist
+for icons in "$packaging_dir"/Folivyn*.iconset; do
+    name="$(basename "$icons" .iconset)"
+    iconutil -c icns "$icons" -o "$staged_app/Contents/Resources/$name.icns"
+done
 for component in EditorUI EditorCore; do
     ditto "$binary_dir/Folivyn_$component.bundle" "$staged_app/Contents/Resources/Folivyn_$component.bundle"
     ditto "$binary_dir/Folivyn_$component.bundle" "$preview_path/Contents/Resources/Folivyn_$component.bundle"

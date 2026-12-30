@@ -65,6 +65,27 @@ for points in 16 32 128 256 512; do
             || fail "missing icon representation $points $suffix"
     done
 done
+document_count="$(plutil -extract CFBundleDocumentTypes raw "$app/Contents/Info.plist")"
+(( document_count > 0 )) || fail "missing file type declarations"
+for ((i = 0; i < document_count; i++)); do
+    entry="CFBundleDocumentTypes.$i"
+    artwork="$(plutil -extract "$entry.CFBundleTypeIconFile" raw "$app/Contents/Info.plist")"
+    [[ "$artwork" =~ ^Folivyn-[A-Z]+\.icns$ && -s "$app/Contents/Resources/$artwork" ]] \
+        || fail "missing file icon $artwork"
+    [[ "$(plutil -extract "$entry.LSHandlerRank" raw "$app/Contents/Info.plist")" == Alternate ]] \
+        || fail "unexpected file handler priority"
+    folder="$icon_preview/${artwork%.icns}.iconset"
+    if [[ ! -d "$folder" ]]; then
+        iconutil -c iconset "$app/Contents/Resources/$artwork" -o "$folder"
+        for points in 16 32 128; do
+            for suffix in "" "@2x"; do
+                [[ -s "$folder/icon_${points}x${points}${suffix}.png" ]] \
+                    || fail "missing representation $artwork $points $suffix"
+            done
+        done
+    fi
+done
+printf 'Verified %s document type declarations and their icons\n' "$document_count"
 rm -rf "$icon_preview"
 [[ "$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$preview/Contents/Info.plist")" == com.apple.quicklook.preview ]] \
     || fail "missing Quick Look entry point"

@@ -8,13 +8,36 @@ import UniformTypeIdentifiers
 private enum AppIcon {
     static func main() throws {
         let folder = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+        try write(folder, document: nil)
+        guard CommandLine.arguments.count == 3 else { return }
+        // The Info.plist is the single inventory of Finder artwork.
+        struct BundleInfo: Decodable {
+            struct FileType: Decodable { let CFBundleTypeIconFile: String }
+            let CFBundleDocumentTypes: [FileType]
+        }
+        let data = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2]))
+        let info = try PropertyListDecoder().decode(BundleInfo.self, from: data)
+        for file in Set(info.CFBundleDocumentTypes.map(\.CFBundleTypeIconFile)).sorted() {
+            guard file.hasPrefix("Folivyn-"), file.hasSuffix(".icns") else { throw CocoaError(.fileReadCorruptFile) }
+            let label = String(file.dropFirst("Folivyn-".count).dropLast(".icns".count))
+            guard !label.isEmpty, label.allSatisfy({ $0.isASCII && $0.isUppercase }) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            let output = folder.deletingLastPathComponent().appendingPathComponent("Folivyn-\(label).iconset")
+            try write(output, document: DocumentIcon(label: label))
+        }
+    }
+
+    private static func write(_ folder: URL, document: DocumentIcon?) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for points in [16, 32, 128, 256, 512] {
+        // Finder normally renders small documents. Keep up to 128 pt @2x for
+        // each type, and the full ten sizes for the single application icon.
+        for points in (document == nil ? [16, 32, 128, 256, 512] : [16, 32, 128]) {
             for scale in [1, 2] {
                 let name = "icon_\(points)x\(points)" + (scale == 2 ? "@2x" : "") + ".png"
                 let url = folder.appendingPathComponent(name)
                 let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
-                CGImageDestinationAddImage(destination, render(pixels: points * scale), nil)
+                CGImageDestinationAddImage(destination, render(pixels: points * scale, document: document), nil)
                 guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
             }
         }
@@ -25,12 +48,16 @@ private enum AppIcon {
         return CGColor(srgbRed: channel(rgb >> 16), green: channel(rgb >> 8), blue: channel(rgb), alpha: alpha)
     }
 
-    private static func render(pixels: Int) -> CGImage {
+    private static func render(pixels: Int, document: DocumentIcon?) -> CGImage {
         let canvas = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
                                space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         let scale = CGFloat(pixels) / 1024
         canvas.scaleBy(x: scale, y: scale)
+        if let document {
+            document.draw(in: canvas, pixels: pixels)
+            return canvas.makeImage()!
+        }
         let tile = CGPath(roundedRect: CGRect(x: 100, y: 100, width: 824, height: 824),
                           cornerWidth: 162, cornerHeight: 162, transform: nil)
         canvas.saveGState()
