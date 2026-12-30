@@ -6,6 +6,29 @@ recovery directory. Computer Use supplied real key events and observed native
 windows. These observations supplement the earlier
 [native validation](native-validation.md) and automated marked-text tests.
 
+## Keyboard and VoiceOver, 2026-12-30
+
+The network-denied Release at `96ed0f1` ran on macOS 26.5.1 using only
+synthetic files. On an Arabic paragraph, Command-Up and two Shift-Left
+keystrokes visibly selected the two initial characters at the right edge.
+Replacing them with a digit produced `8حبا بالعالم`. In a second paragraph
+with Chinese, an emoji, a decomposed accent and English, moving left from
+the end of the line and extending the selection replaced the first two
+characters of `سلام`. Undo in each case restored the original and cleared
+the dirty state. The original on disk retained its exact CRLF bytes.
+
+In a fresh tab, five individual keystrokes for `nihao` produced marked
+text. The separate Rime candidate window showed `你好` first. Selecting 1
+committed it once and Undo returned to an empty, clean tab.
+
+With VoiceOver temporarily enabled, we heard speech on tab changes,
+Find, return to the source editor and Go to Line. The accessibility tree
+confirmed that Escape returned focus to the editor. The system window
+sharing control interrupted some announcements. This is a smoke test.
+It does not establish uninterrupted narration or complete keyboard access.
+The system switch and NSWorkspace both confirmed that VoiceOver returned
+to its original off state.
+
 ## Input source and method
 
 The active Chinese input method was **Rime (Squirrel)**, already installed on
@@ -59,7 +82,7 @@ process exited successfully.
 
 ## Remaining coverage
 
-Candidate positioning, additional input methods, keyboard-only RTL navigation,
-bidirectional selection boundaries, VoiceOver and the minimum supported macOS
+Candidate positioning, additional input methods, additional RTL selection boundaries,
+full VoiceOver navigation and the minimum supported macOS
 still require their own observations. The network restriction covered only
 the Folivyn process. The input method ran separately. No latency was measured.

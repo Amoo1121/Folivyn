@@ -4,7 +4,7 @@
 
 [当前实现与验证范围](implementation-status.md)按功能链接自动测试和真实窗口验收。[本地检查记录](native-validation.md)包含 Debug、Release、英文禁网、简体中文禁网四轮结果及应用包体积。可运行 `./scripts/verify-local.sh` 复核这部分检查。
 
-[Finder 实测](quick-look-validation.md)与独立的离线控制器测试分别记录。Finder 按空格能看到 Python 和 JSON 源码，本机 CSV 由 Numbers 提供预览。[资源测量](resource-validation.md)覆盖空闲采样、文件打开、离屏绘制和实际写回。仍需独立验证冷启动、真实按键到显示延迟、VoiceOver、最低系统版本及分发签名和公证。
+[Finder 实测](quick-look-validation.md)与独立的离线控制器测试分别记录。Finder 按空格能看到 Python 和 JSON 源码，本机 CSV 由 Numbers 提供预览。[资源测量](resource-validation.md)覆盖空闲采样、文件打开、离屏绘制和实际写回。已补测新进程启动、已启动时打开文件、原生按键事件到文本视图绘制，以及 [VoiceOver 基础朗读和焦点](input-boundaries-validation.md)。磁盘冷缓存、硬件按键到屏幕显示、完整读屏流程、最低系统版本和分发签名公证仍需独立验证。
 
 ## 2026 年 10 月的验收基线与原始目标
 

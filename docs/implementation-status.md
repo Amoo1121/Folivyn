@@ -10,12 +10,12 @@ the October starting point. Use this section for current status.
 
 | Area | Current evidence | Remaining limits |
 | --- | --- | --- |
-| E01–E06, F02–F06 | [Native editor](native-validation.md), [navigating files](navigation-validation.md), [input methods](input-boundaries-validation.md). Confirmed independent undo, duplicate names, tab shortcuts, find, line commands, reload choices and focus. | More input methods and physical drag-and-drop combinations need testing. |
+| E01–E06, F02–F06 | [Native editor](native-validation.md), [navigating files](navigation-validation.md), [input methods](input-boundaries-validation.md). Confirmed independent undo, duplicate names, tab shortcuts, find, line commands, reload choices and focus. | More input methods and physical drag-and-drop combinations need testing. VoiceOver has a limited speech and focus check. |
 | E07–E09, F07–F09, F16 | [Local scanners](syntax-validation.md), [text conversion](text-conversion-validation.md), [bounded preview](preview-validation.md). Manual GBK, GB18030 and unmarked UTF-16 import creates a new UTF-8 draft. | Highlighting is lexical. Very large files remain read-only. No automatic legacy encoding guesses. |
 | F01 | [Finder Space](quick-look-validation.md) selected Folivyn for tested Python and JSON samples. Verified closing, reopening, switching and prefix limits. | Provider choice depends on macOS and installed software. CSV used a system preview on the test Mac. |
 | F10, F11, G01 | [File changes](preview-validation.md), [drafts](recovery-validation.md) and [safe saves](save-destination-validation.md). Tested background reload, exact bytes, permissions, metadata, directory changes, redirected targets, case-sensitive APFS, read-only media and insufficient space. | A writer may still race the last filesystem check. Power loss and other filesystem types remain unverified. |
 | F12–F15 | [Structured views](structured-views-validation.md). CSV cell changes use the same source undo. JSON search and navigation preserve token spelling, duplicate keys and order. | The tree is read-only. Complex input falls back to source within the text limits. |
-| G02–G04 | [Measurements](resource-validation.md) include 60-second process samples, 30-trial synthetic edits and structured opening. | Hardware input, compositor, Finder launch and cold-storage times are separate measurements. |
+| G02–G04 | [Measurements](resource-validation.md) include 60-second process samples, 30-trial focused window opens, keystrokes, synthetic edits and structured opening. | Hardware input, compositor, Finder launch and cold-storage times are separate measurements. |
 | E10–E12, G05–G08 | [Local checks](native-validation.md), [translation coverage](localization-validation.md) and [provenance](source-provenance-review.md). | Only macOS 26.5.1 on Apple Silicon was exercised. VoiceOver, macOS 14, Developer ID and notarization are pending. |
 
 ## Earlier checkpoints on 2026-12-30

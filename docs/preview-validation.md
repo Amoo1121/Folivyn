@@ -1,5 +1,18 @@
 # Read-only preview and file observation validation
 
+## Real directory replacement and conflicts, December 30
+
+On `96ed0f1` we hid the network-denied editor with an unsaved change,
+moved the parent directory aside, recreated the original path and
+replaced the file atomically several times. Returning to Folivyn showed
+the changed-on-disk warning and the original local edit. Save offered
+Cancel or Save As. Cancel kept the draft, and Discard Changes and Reload
+read the latest bytes at that path. Another atomic replacement while
+the tab was in the background raised the warning again. A clean Reload
+read that last version. The native observation does not distinguish the
+file event from the activation check. An isolated controller test
+exercises the directory reattachment path.
+
 ## Optimized reload snapshots, December 30
 
 The full Release suite found a stale reload which the Debug run missed.

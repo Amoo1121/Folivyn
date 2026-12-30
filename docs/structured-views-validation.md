@@ -11,6 +11,18 @@ Screenshots were inspected through the native automation session; no screenshot 
 These observations establish the fixture workflows below, not complete V1 acceptance.
 Finder Space preview has a separate [validation record](quick-look-validation.md).
 
+## Empty and incomplete input, December 30
+
+On the network-denied Release at `96ed0f1` we opened two zero-byte files
+and two incomplete documents together. The CSV warning located an
+unclosed quote at row 2, column 3. Show in Source, Command-Right and an
+ASCII quote restored two rows and two columns. Undo from the table
+restored the warning and the clean state. In JSON, Show Error in Source
+placed the caret before the unmatched brace. Repairing the array
+restored a five-value tree and Undo restored the parse diagnostic without
+writing the file. The empty CSV required switching to Source, and the
+empty JSON showed an end-of-input diagnostic.
+
 ## Native Find and Replace
 
 - Replaced all occurrences of `alpha` with `替换 🦊` through the native Find UI.
