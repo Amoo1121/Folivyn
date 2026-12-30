@@ -171,8 +171,9 @@ final class DocumentPresentation {
         if kind == .csv { _ = setShowsStructure(false) }
         session.textView.setSelectedRange(range)
         session.textView.scrollRangeToVisible(range)
-        // Tree/search controls retain focus so keyboard navigation stays usable.
-        if kind == .csv { view.window?.makeFirstResponder(session.textView) }
+        // Show Error is an explicit jump to a correction. Ordinary tree rows
+        // and search results keep keyboard focus for repeated navigation.
+        if kind == .csv || json?.parseError != nil { view.window?.makeFirstResponder(session.textView) }
     }
 
     func cancel() {

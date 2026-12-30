@@ -5,6 +5,42 @@ import XCTest
 
 final class DocumentPresentationTests: XCTestCase {
     @MainActor
+    func testShowingAJSONErrorMovesKeyboardFocusFromSearchToTheCorrection() async throws {
+        _ = NSApplication.shared
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let document = try DocumentFile.save(#"{"name":}"#, to: url, encoding: .utf8)
+        let session = EditorSession(file: document)
+        defer { session.detach() }
+        let presentation = try XCTUnwrap(session.presentation)
+        let tree = try XCTUnwrap(presentation.json)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 740, height: 400),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = presentation.view
+        defer { window.close() }
+        try await waitUntil { tree.parseError != nil }
+        let location = try XCTUnwrap(tree.parseError?.utf16Location)
+        XCTAssertTrue(window.makeFirstResponder(tree.searchField))
+        XCTAssertFalse(window.firstResponder === session.textView)
+        tree.showParseError()
+        XCTAssertTrue(window.firstResponder === session.textView)
+        XCTAssertEqual(session.textView.selectedRange(), NSRange(location: location, length: 0))
+        XCTAssertFalse(session.dirty)
+        session.textView.insertText(#""Ada""#, replacementRange: session.textView.selectedRange())
+        try await waitUntil { tree.structure != nil }
+        XCTAssertEqual(session.textView.string, #"{"name":"Ada"}"#)
+        XCTAssertTrue(window.makeFirstResponder(tree.searchField))
+        let searchResponder = window.firstResponder
+        tree.setSearchQuery("Ada")
+        try await waitUntil { tree.inspector.next.isEnabled }
+        tree.nextMatch()
+        XCTAssertTrue(window.firstResponder === searchResponder)
+        XCTAssertEqual(session.textView.selectedRange().length, 5)
+        XCTAssertEqual(try Data(contentsOf: url), Data(document.text.utf8))
+    }
+
+    @MainActor
     func testJSONDividerRestoresPerTabAndPreservesBothPanesOnResize() throws {
         _ = NSApplication.shared
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
