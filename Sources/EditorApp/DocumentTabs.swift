@@ -4,13 +4,14 @@ import EditorUI
 /// Owns tab order for the native strip, menu and shortcuts. Menu rows keep
 /// identifiers, never sessions, and never ask other tabs to compare their text.
 @MainActor
-final class DocumentTabs: NSObject, NSMenuItemValidation {
+final class DocumentTabs: NSObject, NSMenuItemValidation, NSTabViewDelegate {
     let view = NSTabView()
     let menu = NSMenu(title: L10n.text(.tabsMenu))
     private(set) var sessions: [EditorSession] = []
     var current: EditorSession? { sessions.first { $0.item === view.selectedTabViewItem } }
     var canNavigate: () -> Bool = { true }
     var didReorder: (() -> Void)?
+    var didSelect: (() -> Void)?
     private(set) var version: UInt64 = 0
 
     struct Tab: Equatable {
@@ -56,6 +57,7 @@ final class DocumentTabs: NSObject, NSMenuItemValidation {
 
     override init() {
         super.init()
+        view.delegate = self
         for (title, key, offset) in [(L10n.Key.previousTab, "[", -1), (.nextTab, "]", 1)] {
             let item = menu.addItem(withTitle: L10n.text(title), action: #selector(cycle(_:)), keyEquivalent: key)
             item.keyEquivalentModifierMask = [.command, .shift]
@@ -69,6 +71,15 @@ final class DocumentTabs: NSObject, NSMenuItemValidation {
             item.tag = offset
         }
         menu.addItem(.separator())
+    }
+
+    func tabView(_ tabView: NSTabView, willSelect tabViewItem: NSTabViewItem?) {
+        current?.presentation?.rememberReadingPosition()
+    }
+
+    func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
+        didSelect?()
+        current?.presentation?.restoreReadingPosition()
     }
 
     func add(_ session: EditorSession, select: Bool = true, isLaunchTab: Bool = false) {

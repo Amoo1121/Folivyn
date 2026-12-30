@@ -166,6 +166,48 @@ final class EditorWindowContentTests: XCTestCase {
     }
 
     @MainActor
+    func testInactiveDocumentTracksItsReadingPositionAcrossWidthChangesButNotANewSelection() async throws {
+        try withWindow { window, tabs, content, folder in
+            let input = String(repeating: "A sentence across the width of the editor. ", count: 500)
+            let file = try DocumentFile.save(input, to: folder.appendingPathComponent("article.txt"), encoding: .utf8)
+            let session = EditorSession(file: file)
+            let other = EditorSession()
+            tabs.add(session)
+            tabs.add(other, select: false)
+            let view = session.textView
+            @MainActor func layout() {
+                content.refresh(session, in: tabs, recoveryUnavailable: false)
+                window.layoutIfNeeded()
+                content.layoutSubtreeIfNeeded()
+                if let rep = view.bitmapImageRepForCachingDisplay(in: view.visibleRect) {
+                    view.cacheDisplay(in: view.visibleRect, to: rep)
+                }
+            }
+            layout()
+            view.scrollRangeToVisible(NSRange(location: 13_000, length: 0))
+            layout()
+            let anchor = try XCTUnwrap(TextReadingPosition.offset(in: view))
+            XCTAssertGreaterThan(anchor, 10_000)
+            tabs.focus(other.id)
+            window.setContentSize(NSSize(width: 930, height: 450))
+            window.layoutIfNeeded()
+            tabs.focus(session.id)
+            layout()
+            XCTAssertLessThan(abs(try XCTUnwrap(TextReadingPosition.offset(in: view)) - anchor), 1_200)
+            XCTAssertEqual(view.selectedRange().location, 0)
+            tabs.focus(other.id)
+            let next = NSRange(location: 23, length: 1)
+            view.setSelectedRange(next)
+            view.scrollRangeToVisible(next)
+            tabs.focus(session.id)
+            layout()
+            XCTAssertEqual(view.selectedRange(), next)
+            XCTAssertEqual(TextReadingPosition.offset(in: view), next.location)
+            XCTAssertFalse(session.dirty)
+        }
+    }
+
+    @MainActor
     func testOverflowRevealsTheChosenFileAndPreservesTheExistingSource() async throws {
         try withWindow { window, tabs, content, folder in
             var ids = [UUID]()

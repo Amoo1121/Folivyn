@@ -14,7 +14,7 @@ enum EditorMain {
 }
 
 @MainActor
-final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTabViewDelegate, NSUserInterfaceValidations {
+final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate, NSUserInterfaceValidations {
     private var window: FolivynWindow!
     private let documents = DocumentTabs()
     private var tabs: NSTabView { documents.view }
@@ -296,7 +296,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         window.canOpenDroppedFiles = { [weak self] in self?.current?.textView.hasMarkedText() != true }
         window.isReleasedWhenClosed = false
         window.center()
-        tabs.delegate = self
+        documents.didSelect = { [weak self] in self?.didSelectDocument() }
         content = EditorWindowContent(documents: documents, target: self)
         window.contentView = content
     }
@@ -329,7 +329,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         window.makeFirstResponder(session.presentation?.preferredResponder)
     }
 
-    func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
+    private func didSelectDocument() {
         opening.keepCurrentFocus()
         let selected = current
         for session in sessions where session !== selected {

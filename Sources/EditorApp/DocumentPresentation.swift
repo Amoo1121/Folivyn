@@ -19,6 +19,7 @@ final class DocumentPresentation {
     private var fileExtension = ""
     private var split: NSSplitView?
     private let splitLayout = JSONSplitLayout()
+    private var readingPosition: (revision: UInt64, selection: NSRange, offset: Int)?
 
     init(session: EditorSession) {
         self.session = session
@@ -31,6 +32,24 @@ final class DocumentPresentation {
     var preferredResponder: NSResponder? {
         if let preview { return preview.textView }
         return showsStructure && kind == .csv ? csv?.tableView : session?.textView
+    }
+
+    // TextKit estimates heights outside the viewport. The same scroll
+    // offset can refer to entirely different lines after a tab is resized.
+    func rememberReadingPosition() {
+        readingPosition = nil
+        guard let session, let view = preferredResponder as? NSTextView,
+              !view.isHorizontallyResizable, !view.hasMarkedText(), view.visibleRect.minY > 0,
+              let offset = TextReadingPosition.offset(in: view) else { return }
+        readingPosition = (session.revision, view.selectedRange(), offset)
+    }
+
+    func restoreReadingPosition() {
+        defer { readingPosition = nil }
+        guard let saved = readingPosition, session?.revision == saved.revision,
+              let view = preferredResponder as? NSTextView, !view.hasMarkedText(),
+              saved.selection == view.selectedRange(), let length = view.textStorage?.length, saved.offset <= length else { return }
+        view.scrollRangeToVisible(NSRange(location: saved.offset, length: 0))
     }
 
     /// A preview has a separate text view, and the session's unused source
@@ -111,8 +130,10 @@ final class DocumentPresentation {
         guard let session, !session.isReadOnly, !session.textView.hasMarkedText(), csv?.hasPendingCellEdit != true else { return false }
         let show = show && supportsStructure
         guard show != showsStructure else { return true }
+        if kind == .json { rememberReadingPosition() }
         showsStructure = show
         rebuild()
+        if kind == .json { restoreReadingPosition() }
         session.changed?(.presentation)
         view.window?.makeFirstResponder(preferredResponder)
         return true
@@ -201,6 +222,7 @@ final class DocumentPresentation {
     }
 
     func reloadPreview(_ url: URL? = nil) {
+        readingPosition = nil
         guard let preview, let url = url ?? session?.readOnlyURL else { return }
         hidePreview()
         let generation = previewGeneration
