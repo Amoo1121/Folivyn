@@ -32,7 +32,7 @@ Finder preview extension in separate reports.
 ## Visible window measurements, 2026-12-30
 
 Use a Mac with an unlocked graphical session. These foreground runs
-create and dismiss diagnostic windows. The fourth run waits for a person
+create and dismiss diagnostic windows. The keys mode waits for a person
 or Computer Use to press 30 individual printable keys in the focused
 editor after the 10 MiB file appears. Use digits, one per redraw.
 The runner creates temporary copies of the generated fixtures. Its
@@ -44,6 +44,52 @@ build excludes the hooks and does not record input timing.
 python3 scripts/measure-window.py /path/to/fixtures
 python3 scripts/measure-window.py /path/to/fixtures --mode keys
 ```
+
+### Tabs, zoom and local edits
+
+The diagnostic Release at `ba97322` ran on the same Apple M4 and
+macOS 26.5.1, with the same fixture hashes and draw requirements as the
+earlier runs below. Use the default suite, `--mode data` and four
+`--mode keys` launches. Times are milliseconds, using nearest-rank
+percentiles. Load is the one-minute average at the start of each run.
+
+| Visible window, 30 samples per row | P50 | P95 | Max | Load |
+| --- | ---: | ---: | ---: | ---: |
+| New process, 1 MiB Python, warm filesystem | 304.479 | 329.650 | 471.028 | 2.68 |
+| Existing process, 1 MiB Python in a new tab | 22.302 | 24.771 | 25.781 | 3.29 |
+| 10 MiB, replace first character and draw | 15.704 | 22.886 | 23.520 | 3.62 |
+| 5 MiB CSV, 40,960 records | 303.606 | 324.295 | 327.646 | 3.21 |
+| 1 MiB JSON, 65,537 values | 171.811 | 202.374 | 214.978 | 4.71 |
+| 100 MiB log, bounded prefix only | 24.902 | 28.477 | 30.368 | 5.19 |
+
+| 10 MiB, event timestamp through AppKit draw | P50 | P95 | Max | Load |
+| --- | ---: | ---: | ---: | ---: |
+| B | 5.210 | 12.253 | 13.826 | 2.52 |
+| C | 6.309 | 12.105 | 13.341 | 4.11 |
+| D | 7.018 | 13.360 | 18.257 | 3.33 |
+| E | 6.297 | 15.908 | 22.212 | 2.93 |
+| All 120 completed events | 6.258 | 12.253 | 22.212 | — |
+
+Attempt A timed out waiting for the full set of inputs and produced
+no complete report. B–E each received 30 software-generated digit
+events at the start of the file, in groups of six individual key
+presses. No event in those runs exceeded 30 ms. The earlier series
+below includes one run over the target. Input pacing, process state
+and load vary. These results cannot isolate the effect of one code
+change. The clock stops before display composition. It excludes the
+physical keyboard, cold storage and dispatch from Finder.
+
+Separate, uncommitted AppKit probes measured **availability of line
+numbers**, including any delayed rescan. For 18 splits and joins near
+the start of the 104,858-line fixture, median wait fell from 195.358 to
+0.505 ms. For eight undo and redo actions across four groups of edits
+it fell from 196.255 to 1.164 ms. In a 202,500-unit UTF-16 buffer,
+3,000 caret refreshes away from brackets went from 3,000 requests for
+a snapshot to zero. These are exploratory observations. The checked-in
+[line index tests](navigation-validation.md#line-numbers-during-typing-december-30)
+assert correctness and availability without a timing threshold.
+
+### Initial visible window baseline
 
 The baseline used the editor at `b03afc6` with the timing hooks enabled.
 The host was an Apple M4 on macOS 26.5.1. Each row has 30 observations,
@@ -132,6 +178,25 @@ run has no component breakdown. The pooled P95 meets the goal, with
 run-to-run variation that warrants more hardware coverage.
 
 ### Installed application, December 30
+
+The [installed Release](native-validation.md) at `836c67d` ran in
+Simplified Chinese with the network denied and an isolated recovery
+directory. The first sample covered the untouched welcome page.
+Opening `ordinary-10m.py` through the default application replaced
+that page. The second sample began after the line and column controls
+appeared. Each interval has 61 readings over 60 seconds in the same
+process. The peak is cumulative. The sample file's hash was unchanged.
+
+| One visible tab | Physical footprint (MiB) | Lifetime peak (MiB) | CPU time over 60 s | CPU (% of a core) |
+| --- | ---: | ---: | ---: | ---: |
+| Empty editor with launch hint | 40.74–41.80 | 42.05 | 5.55 ms | 0.0092 |
+| 10 MiB Python | 114.00–117.02 | 187.58 | 3.68 ms | 0.0061 |
+
+Both settled measurements meet the 100 MiB empty-window and 250 MiB
+single-document budgets on this host. The earlier run below had a
+higher startup peak and lower settled memory with the document open.
+
+#### Earlier installed sample
 
 The network-denied Simplified Chinese app with the production sources
 at `5e50916` ran in a private recovery directory. Two 60-second samples

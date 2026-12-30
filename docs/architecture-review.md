@@ -5,13 +5,13 @@ the places where file safety, responsiveness or testing suffer.** Revisit
 the editor engine if measured typing, layout or input correctness still
 fails on ordinary documents after those changes.
 
-## December results through `cff0814`
+## December results through `836c67d`
 
 The December review retained the native engine. Open, Reload and Finder
 preview now share bounded reads. Each tab has a single editable source.
 The package still has zero external dependencies. The [verified local
-build](native-validation.md) takes 2.31 MiB including Quick Look. Four
-test runs passed with 434 cases each, including two network-denied
+build](native-validation.md) takes 2.19 MiB including Quick Look. Four
+test runs passed with 467 cases each, including two network-denied
 Release runs.
 
 | Responsibility | Code | Evidence |
@@ -24,7 +24,14 @@ Release runs.
 | Bounded rendering | `TextLayoutBudget`, `SyntaxHighlighter` | A single enormous paragraph caused rapid memory growth in wrapped layout. [Measurements](resource-validation.md) support horizontal TextKit 1 layout for long editable paragraphs and a bounded preview above the limit. Ordinary text stays on TextKit 2. |
 | Finder | `QuickLookController`, `TextPreview`, `RegularFileReader` | [Six controller tests](quick-look-validation.md) cover offline behavior, cancellation and reappearance. Finder Space checks separately establish which provider macOS chose. |
 
-The main entry file has 805 lines, down from 990 at the start of the
+The [tab and zoom checks](navigation-validation.md#moving-tabs-and-reading-text-december-30)
+exercise two different kinds of state. Tab actions identify a document
+by its session ID even after a drag changes the order. `EditorTextZoom`
+scales a single scroll view, leaving the text storage and undo history
+alone. `TextReadingPosition` anchors a visible caret or the passage near
+the middle of the window across changes to wrapping and split views.
+
+The main entry file has 814 lines, down from 990 at the start of the
 review. Tests exercise reload decisions, destination checks and window
 refreshes without starting the application delegate. The app still owns
 menus, close and quit decisions, and recovery orchestration.
@@ -38,13 +45,12 @@ No permission, identity, metadata, sync or conflict check was removed.
 
 ### Follow-up measurements and remaining decisions
 
-- [Foreground timing](resource-validation.md#native-input-variability)
-  measured 26.7 ms P95 from AppKit events to drawing across 120 inputs
-  on the 10 MiB sample. One group of 30 exceeded the target at 37.0 ms.
-  The first checkpoint before the window changes recorded 17.2 ms.
-  Test the variability on more machines before changing the text engine.
-  [A line index update](navigation-validation.md) keeps the gutter
-  available after that sample grows past the open limit.
+- [Foreground timing](resource-validation.md#tabs-zoom-and-local-edits)
+  measured 12.3 ms P95 across 120 software key events on a 10 MiB sample.
+  [Earlier runs](resource-validation.md#native-input-variability) varied
+  and one exceeded the 30 ms goal. Continue testing other hardware.
+  [Local line index updates](navigation-validation.md) now keep the
+  gutter available during ordinary line splits, joins and grouped Undo.
 - Existing-file Save [runs in the background](save-destination-validation.md)
   with an immutable snapshot. A stalled worker no longer blocks typing.
   Destination capture in native Save As remains synchronous so that the
