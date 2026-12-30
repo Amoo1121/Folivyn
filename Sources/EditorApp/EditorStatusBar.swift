@@ -117,7 +117,8 @@ final class EditorStatusBar: NSView {
         var info = [String]()
         var newline = ""
         if readOnly {
-            info.append(L10n.text(.readOnlyPreview))
+            // The preview header already labels the view. Reserve the status
+            // area for the reason and the document's location.
             if session.previewReason == .longLine { info.append(L10n.text(.longLinePreview)) }
         } else {
             if session.diskChanged { alerts.append(L10n.text(.diskChanged)) }

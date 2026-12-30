@@ -85,10 +85,19 @@ final class ReadOnlyPreviewControllerTests: XCTestCase {
         XCTAssertEqual(controller.displayedByteCount, TextPreview.defaultByteLimit)
         XCTAssertEqual(controller.sourceByteCount, 64 * 1_024 * 1_024)
         let status = try label("readonly-preview-status", in: controller)
-        XCTAssertTrue(status.stringValue.contains("Prefix only"))
+        let summary = try label("readonly-preview-summary", in: controller)
+        XCTAssertEqual(summary.stringValue, ReadOnlyPreviewController.Strings().truncated)
+        XCTAssertTrue(status.stringValue.contains("200 KiB"))
         XCTAssertTrue(status.stringValue.contains("UTF-8"))
         XCTAssertTrue(status.stringValue.contains("204800"))
         XCTAssertTrue(status.stringValue.contains("67108864"))
+        controller.view.frame.size = NSSize(width: 600, height: 300)
+        controller.view.layoutSubtreeIfNeeded()
+        let headerFrame = controller.view.convert(summary.bounds, from: summary)
+        let scroll = try XCTUnwrap(controller.textView.enclosingScrollView)
+        XCTAssertGreaterThanOrEqual(headerFrame.minY, scroll.frame.maxY)
+        XCTAssertGreaterThanOrEqual(summary.frame.width + 1, summary.intrinsicContentSize.width)
+        XCTAssertGreaterThan(scroll.frame.height, 160)
 
         let text = controller.textView
         XCTAssertNotNil(text.textLayoutManager, "The preview must remain on TextKit 2")
@@ -175,6 +184,8 @@ final class ReadOnlyPreviewControllerTests: XCTestCase {
             XCTAssertTrue(controller.textView.string.isEmpty, "An error must not leave old source visible")
             XCTAssertFalse(try XCTUnwrap(controller.errorDescription).isEmpty)
             XCTAssertFalse(try label("readonly-preview-error", in: controller).isHidden)
+            XCTAssertEqual(try label("readonly-preview-summary", in: controller).stringValue,
+                           ReadOnlyPreviewController.Strings().unavailable)
         }
         await controller.load(url: binary)
         XCTAssertEqual(controller.sourceByteCount, 3)
@@ -204,7 +215,7 @@ final class ReadOnlyPreviewControllerTests: XCTestCase {
         XCTAssertEqual(controller.preview?.truncated, false)
         XCTAssertEqual(controller.displayedByteCount, 0)
         XCTAssertEqual(controller.sourceByteCount, 0)
-        XCTAssertTrue(try label("readonly-preview-status", in: controller).stringValue.contains("空文本文件"))
+        XCTAssertEqual(try label("readonly-preview-summary", in: controller).stringValue, "空文本文件")
         XCTAssertTrue(try label("readonly-preview-status", in: controller).stringValue.contains("显示 0 字节"))
         await controller.load(url: try XCTUnwrap(URL(string: "https://example.invalid/no-network.txt")))
         XCTAssertEqual(controller.state, .unavailable)

@@ -189,7 +189,7 @@
 "preview.unavailable" = "无法预览";
 "preview.empty" = "空文本文件";
 "preview.complete" = "完整文本预览";
-"preview.prefix" = "仅显示文件开头，其余内容尚未解码。";
+"preview.prefix" = "仅显示文件开头，未载入全部内容";
 "preview.budget" = "预览上限：200 KiB 文本或 2,000 行。";
 "preview.open_system" = "使用默认应用打开…";
 "action.reveal_in_finder" = "在访达中显示";

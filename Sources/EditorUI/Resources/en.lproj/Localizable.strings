@@ -189,7 +189,7 @@
 "preview.unavailable" = "Preview unavailable";
 "preview.empty" = "Empty text file";
 "preview.complete" = "Complete text preview";
-"preview.prefix" = "Prefix only. The rest of the file has not been decoded.";
+"preview.prefix" = "Showing only the start of this file";
 "preview.budget" = "Preview limit: 200 KiB of text or 2,000 lines.";
 "preview.open_system" = "Open with Default App…";
 "action.reveal_in_finder" = "Show in Finder";

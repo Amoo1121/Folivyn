@@ -13,7 +13,7 @@ final class ReadOnlyPreviewController: NSViewController {
         var unavailable = "Preview unavailable"
         var empty = "Empty text file"
         var complete = "Complete text preview"
-        var truncated = "Prefix only. The rest of the file has not been decoded."
+        var truncated = "Showing only the start of this file"
         var budget = "Preview limit: 200 KiB of text or 2,000 lines."
         var openWithSystem = "Open with System App…"
         var revealInFinder = "Show in Finder"
@@ -45,6 +45,7 @@ final class ReadOnlyPreviewController: NSViewController {
     private let onReveal: (URL) -> Void
     private let syntax = SyntaxHighlighter()
     private var resumeColors = false
+    private let summary = NSTextField(labelWithString: "")
     private let status = NSTextField(wrappingLabelWithString: "")
     private let errorMessage = NSTextField(wrappingLabelWithString: "")
     private let openButton = NSButton()
@@ -71,20 +72,32 @@ final class ReadOnlyPreviewController: NSViewController {
     override var undoManager: UndoManager? { nil }
 
     override func loadView() {
-        view = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        view = StructuredPane(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        let icon = NSImageView()
+        icon.image = EditorSymbol.image("lock", size: 13)
+        icon.contentTintColor = EditorTheme.accent
+        icon.setAccessibilityElement(false)
         let title = NSTextField(labelWithString: strings.title)
-        title.font = .systemFont(ofSize: 12, weight: .medium)
-        title.textColor = EditorTheme.secondary
+        title.font = .systemFont(ofSize: 12, weight: .semibold)
+        title.textColor = EditorTheme.ink
+        summary.font = .systemFont(ofSize: 12, weight: .medium)
+        summary.lineBreakMode = .byTruncatingTail
+        summary.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        summary.setAccessibilityIdentifier("readonly-preview-summary")
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
         openButton.title = strings.openWithSystem
         openButton.bezelStyle = .rounded
+        openButton.controlSize = .small
         openButton.target = self
         openButton.action = #selector(openWithSystem)
         openButton.isEnabled = false
         openButton.setAccessibilityIdentifier("readonly-open-system")
-        let header = NSStackView(views: [title, spacer, openButton])
-        header.spacing = 8
+        let header = NSStackView(views: [icon, title, summary, spacer, openButton])
+        header.spacing = 6
+        header.setCustomSpacing(18, after: title)
+        let topRule = StructureDivider()
+        let bottomRule = StructureDivider()
 
         textView.isEditable = false
         textView.isSelectable = true
@@ -104,35 +117,47 @@ final class ReadOnlyPreviewController: NSViewController {
         scroll.documentView = textView
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
+        scroll.backgroundColor = EditorTheme.paper
         status.font = .systemFont(ofSize: 11)
         status.textColor = EditorTheme.secondary
         status.setAccessibilityIdentifier("readonly-preview-status")
         errorMessage.font = .systemFont(ofSize: 12)
-        errorMessage.textColor = .secondaryLabelColor
+        errorMessage.textColor = EditorTheme.warning
         errorMessage.isSelectable = true
         errorMessage.setAccessibilityIdentifier("readonly-preview-error")
-        let footer = NSStackView(views: [errorMessage, status])
-        footer.orientation = .vertical
-        footer.alignment = .leading
-        footer.spacing = 6
         errorMessage.isHidden = true
-        for child in [header, scroll, footer] {
+        let banner = NSStackView(views: [header, errorMessage])
+        banner.orientation = .vertical
+        banner.alignment = .leading
+        banner.distribution = .fill
+        header.distribution = .fill
+        header.detachesHiddenViews = false
+        banner.spacing = 8
+        for child in [banner, topRule, scroll, bottomRule, status] {
             child.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(child)
         }
         NSLayoutConstraint.activate([
-            header.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 14),
-            header.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -14),
-            header.topAnchor.constraint(equalTo: view.topAnchor, constant: 8),
-            scroll.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 8),
+            banner.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 14),
+            banner.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -14),
+            banner.topAnchor.constraint(equalTo: view.topAnchor, constant: 10),
+            header.widthAnchor.constraint(equalTo: banner.widthAnchor),
+            errorMessage.widthAnchor.constraint(equalTo: banner.widthAnchor),
+            topRule.topAnchor.constraint(equalTo: banner.bottomAnchor, constant: 10),
+            topRule.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            topRule.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            topRule.heightAnchor.constraint(equalToConstant: 1),
+            scroll.topAnchor.constraint(equalTo: topRule.bottomAnchor),
             scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -8),
-            footer.leadingAnchor.constraint(equalTo: header.leadingAnchor),
-            footer.trailingAnchor.constraint(equalTo: header.trailingAnchor),
-            footer.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -10),
-            errorMessage.widthAnchor.constraint(equalTo: footer.widthAnchor),
-            status.widthAnchor.constraint(equalTo: footer.widthAnchor)
+            scroll.bottomAnchor.constraint(equalTo: bottomRule.topAnchor),
+            bottomRule.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            bottomRule.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            bottomRule.heightAnchor.constraint(equalToConstant: 1),
+            status.topAnchor.constraint(equalTo: bottomRule.bottomAnchor, constant: 8),
+            status.leadingAnchor.constraint(equalTo: banner.leadingAnchor),
+            status.trailingAnchor.constraint(equalTo: banner.trailingAnchor),
+            status.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -8)
         ])
     }
 
@@ -156,7 +181,7 @@ final class ReadOnlyPreviewController: NSViewController {
         showingFinderAction = openButton.isEnabled && revealInFinder(url)
         openButton.title = showingFinderAction ? strings.revealInFinder : strings.openWithSystem
         state = .loading
-        setStatus(strings.loading)
+        show(strings.loading)
 
         let read = reader
         let task = Task.detached(priority: .userInitiated) {
@@ -196,9 +221,9 @@ final class ReadOnlyPreviewController: NSViewController {
             displayedByteCount = byteCount
             state = .ready
             let summary = loaded.truncated ? strings.truncated : loaded.text.isEmpty ? strings.empty : strings.complete
-            setStatus([summary, strings.budget,
-                       [loaded.encoding.displayName, strings.previewByteCount(byteCount), sizeDescription]
-                        .joined(separator: "  ·  ")].joined(separator: "\n"))
+            let details = [loaded.encoding.displayName, strings.previewByteCount(byteCount), sizeDescription]
+                .joined(separator: "  ·  ")
+            show(summary, warning: loaded.truncated, details: loaded.truncated ? strings.budget + "\n" + details : details)
             syntax.highlight(textView: textView, fileURL: url)
         case .failure(is CancellationError):
             showCancelled()
@@ -207,7 +232,7 @@ final class ReadOnlyPreviewController: NSViewController {
             errorDescription = error.localizedDescription
             errorMessage.stringValue = error.localizedDescription
             errorMessage.isHidden = false
-            setStatus([strings.unavailable, sizeDescription].joined(separator: "  ·  "))
+            show(strings.unavailable, warning: true, details: sizeDescription)
         }
         textView.setSelectedRange(NSRange(location: 0, length: 0))
         textView.enclosingScrollView?.contentView.scroll(to: .zero)
@@ -263,12 +288,15 @@ final class ReadOnlyPreviewController: NSViewController {
 
     private func showCancelled() {
         state = .cancelled
-        setStatus(strings.cancelled)
+        show(strings.cancelled, warning: true)
     }
 
-    private func setStatus(_ value: String) {
-        status.stringValue = value
-        status.toolTip = value
+    private func show(_ message: String, warning: Bool = false, details: String = "") {
+        summary.stringValue = message
+        summary.textColor = warning ? EditorTheme.warning : EditorTheme.secondary
+        summary.toolTip = message
+        status.stringValue = details
+        status.toolTip = details
     }
 
     private struct ReadResult: Sendable {
