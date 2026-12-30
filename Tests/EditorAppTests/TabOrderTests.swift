@@ -5,6 +5,39 @@ import XCTest
 
 final class TabOrderTests: XCTestCase {
     @MainActor
+    func testDropGapsHandleBothDirectionsOffscreenSourcesAndCancellation() async throws {
+        _ = NSApplication.shared
+        let tabs = DocumentTabs()
+        let target = EditorApplication()
+        let strip = DocumentTabStrip(documents: tabs, target: target)
+        strip.frame = NSRect(x: 0, y: 0, width: 600, height: 40)
+        defer { tabs.sessions.forEach(tabs.remove) }
+        let files = (0..<8).map { EditorSession(readOnlyURL: URL(fileURLWithPath: "/\($0).log")) }
+        for file in files.prefix(3) { tabs.add(file) }
+        strip.update()
+        strip.layoutSubtreeIfNeeded()
+        func targetIndex(_ file: Int, x: CGFloat, y: CGFloat = 20) -> Int? {
+            strip.dropTarget(for: files[file].id, at: NSPoint(x: x, y: y))?.index
+        }
+        XCTAssertNil(targetIndex(0, x: 30))
+        XCTAssertNil(targetIndex(0, x: 135))
+        XCTAssertEqual(targetIndex(0, x: 210), 1)
+        XCTAssertEqual(targetIndex(0, x: 400), 2)
+        XCTAssertEqual(targetIndex(2, x: 30), 0)
+        XCTAssertEqual(targetIndex(2, x: 140), 1)
+        XCTAssertNil(targetIndex(0, x: 400, y: 50))
+        XCTAssertNil(targetIndex(2, x: -10))
+        XCTAssertNil(targetIndex(4, x: 30))
+        for file in files.suffix(5) { tabs.add(file) }
+        strip.update()
+        strip.layoutSubtreeIfNeeded()
+        XCTAssertTrue(strip.overflows)
+        XCTAssertFalse(strip.visibleTabs.contains(files[0].id))
+        XCTAssertEqual(targetIndex(0, x: 520), 7)
+        XCTAssertEqual(tabs.sessions.map(\.id), files.map(\.id))
+    }
+
+    @MainActor
     private final class Observer: NSObject, NSTabViewDelegate {
         var selections = 0
         func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) { selections += 1 }

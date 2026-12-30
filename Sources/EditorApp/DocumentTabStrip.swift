@@ -7,6 +7,7 @@ import EditorUI
 final class DocumentTabStrip: NSView {
     private let viewport = NSScrollView()
     private let track = NSView()
+    private let marker = InsertionMarker()
     private let add: SymbolButton
     private let list: SymbolButton
     private weak var documents: DocumentTabs?
@@ -44,7 +45,10 @@ final class DocumentTabStrip: NSView {
         track.setAccessibilityElement(true)
         track.setAccessibilityRole(.tabGroup)
         track.setAccessibilityLabel(L10n.text(.tabsMenu))
-        for view in [viewport, add, list] { addSubview(view) }
+        marker.isHidden = true
+        marker.setAccessibilityElement(false)
+        for view in [viewport, add, list, marker] { addSubview(view) }
+        registerForDraggedTypes([Entry.dragType])
     }
 
     @available(*, unavailable)
@@ -71,6 +75,7 @@ final class DocumentTabStrip: NSView {
                 if entry.superview == nil {
                     entry.activate = { [weak documents] id in documents?.focus(id) }
                     entry.close = { [weak self] id in self?.onClose?(id) }
+                    entry.canDrag = { [weak documents] in documents?.canReorder == true }
                     entries[tab.id] = entry
                     track.addSubview(entry)
                 }
@@ -144,10 +149,71 @@ final class DocumentTabStrip: NSView {
     @objc private func choose(_ item: NSMenuItem) {
         if let id = item.representedObject as? UUID { documents?.focus(id) }
     }
+
+    /// Each half of a tab represents the gap on that side. The final
+    /// position excludes the dragged tab, even when it is offscreen.
+    func dropTarget(for id: UUID, at point: NSPoint) -> (index: Int, markerX: CGFloat)? {
+        guard bounds.contains(point), let from = order.firstIndex(of: id),
+              let last = order.last.flatMap({ entries[$0] }) else { return nil }
+        let x = track.convert(point, from: self).x
+        let gap = order.firstIndex { (entries[$0]?.frame.midX ?? 0) > x } ?? order.count
+        let index = gap > from ? gap - 1 : gap
+        guard index != from else { return nil }
+        let edge = gap == order.count ? last.frame.maxX + 1 : (entries[order[gap]]?.frame.minX ?? 0) - 1
+        return (index, convert(NSPoint(x: edge, y: 0), from: track).x)
+    }
+
+    private func proposal(_ sender: NSDraggingInfo, scroll: Bool) -> (id: UUID, index: Int)? {
+        guard let source = sender.draggingSource as? Entry, entries[source.tab.id] === source,
+              sender.draggingSourceOperationMask.contains(.move), documents?.canReorder == true else { return nil }
+        let point = convert(sender.draggingLocation, from: nil)
+        if scroll, overflows, bounds.contains(point) {
+            let clip = viewport.contentView
+            let delta: CGFloat = point.x < viewport.frame.minX + 20 ? -10 : point.x > viewport.frame.maxX - 20 ? 10 : 0
+            if delta != 0 {
+                clip.scroll(to: clip.constrainBoundsRect(clip.bounds.offsetBy(dx: delta, dy: 0)).origin)
+                viewport.reflectScrolledClipView(clip)
+            }
+        }
+        guard let target = dropTarget(for: source.tab.id, at: point) else { return nil }
+        let x = max(viewport.frame.minX, min(target.markerX, viewport.frame.maxX))
+        marker.frame = NSRect(x: x.rounded() - 2, y: 5, width: 4, height: bounds.height - 10)
+        return (source.tab.id, target.index)
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        marker.isHidden = proposal(sender, scroll: true) == nil
+        return marker.isHidden ? [] : .move
+    }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        proposal(sender, scroll: false) != nil
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) { marker.isHidden = true }
+    override func draggingEnded(_ sender: NSDraggingInfo) { marker.isHidden = true }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        marker.isHidden = true
+        guard let target = proposal(sender, scroll: false) else { return false }
+        return documents?.move(target.id, to: target.index) == true
+    }
 }
 
 @MainActor
-private final class Entry: NSView {
+private final class InsertionMarker: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func draw(_ dirtyRect: NSRect) {
+        EditorTheme.accent.setFill()
+        NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0), xRadius: 1.5, yRadius: 1.5).fill()
+    }
+}
+
+@MainActor
+private final class Entry: NSView, NSDraggingSource {
+    static let dragType = NSPasteboard.PasteboardType("io.github.amoo1121.Folivyn.tab")
     private(set) var tab: DocumentTabs.Tab
     private let button = NSButton()
     private let dismiss = SymbolButton("xmark", label: "", size: 19, glyphSize: 10)
@@ -164,6 +230,7 @@ private final class Entry: NSView {
     }
     var activate: ((UUID) -> Void)?
     var close: ((UUID) -> Void)?
+    var canDrag: (() -> Bool)?
     private var symbol: NSImage?
     private var tint = EditorTheme.secondary
     private var label = NSAttributedString(string: "")
@@ -180,6 +247,9 @@ private final class Entry: NSView {
         button.action = #selector(selectTab)
         button.setAccessibilityRole(.radioButton)
         button.setAccessibilitySubrole(.tabButtonSubrole)
+        let pan = NSPanGestureRecognizer(target: self, action: #selector(drag(_:)))
+        pan.delaysPrimaryMouseButtonEvents = true
+        button.addGestureRecognizer(pan)
         dismiss.target = self
         dismiss.action = #selector(closeTab)
         addSubview(button)
@@ -269,4 +339,28 @@ private final class Entry: NSView {
 
     @objc private func selectTab() { activate?(tab.id) }
     @objc private func closeTab() { close?(tab.id) }
+
+    @objc private func drag(_ gesture: NSPanGestureRecognizer) {
+        guard gesture.state == .began, canDrag?() == true, let event = window?.currentEvent,
+              let bitmap = bitmapImageRepForCachingDisplay(in: bounds) else { return }
+        cacheDisplay(in: bounds, to: bitmap)
+        let image = NSImage(size: bounds.size)
+        image.addRepresentation(bitmap)
+        // Only the local source identifies the document. Nothing on the drag
+        // pasteboard should be usable as a file URL, text or a persistent ID.
+        let token = NSPasteboardItem()
+        token.setData(Data(), forType: Self.dragType)
+        let item = NSDraggingItem(pasteboardWriter: token)
+        item.setDraggingFrame(bounds, contents: image)
+        beginDraggingSession(with: [item], event: event, source: self)
+        alphaValue = 0.4
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        context == .withinApplication ? .move : []
+    }
+
+    func draggingSession(_ session: NSDraggingSession, endedAt point: NSPoint, operation: NSDragOperation) {
+        alphaValue = 1
+    }
 }
