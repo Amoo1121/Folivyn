@@ -10,6 +10,7 @@ final class DocumentTabs: NSObject, NSMenuItemValidation {
     private(set) var sessions: [EditorSession] = []
     var current: EditorSession? { sessions.first { $0.item === view.selectedTabViewItem } }
     var canNavigate: () -> Bool = { true }
+    var didReorder: (() -> Void)?
     private(set) var version: UInt64 = 0
 
     struct Tab: Equatable {
@@ -29,6 +30,7 @@ final class DocumentTabs: NSObject, NSMenuItemValidation {
     }
 
     private struct Row {
+        let created: UInt64
         let name: String
         let url: URL?
         let title: String
@@ -49,6 +51,12 @@ final class DocumentTabs: NSObject, NSMenuItemValidation {
         for (title, key, offset) in [(L10n.Key.previousTab, "[", -1), (.nextTab, "]", 1)] {
             let item = menu.addItem(withTitle: L10n.text(title), action: #selector(cycle(_:)), keyEquivalent: key)
             item.keyEquivalentModifierMask = [.command, .shift]
+            item.target = self
+            item.tag = offset
+        }
+        menu.addItem(.separator())
+        for (title, offset) in [(L10n.Key.moveTabLeft, -1), (.moveTabRight, 1)] {
+            let item = menu.addItem(withTitle: L10n.text(title), action: #selector(moveCurrent(_:)), keyEquivalent: "")
             item.target = self
             item.tag = offset
         }
@@ -97,14 +105,57 @@ final class DocumentTabs: NSObject, NSMenuItemValidation {
         rows[session.id]?.title ?? FileDisplay.singleLine(session.name)
     }
 
+    var canReorder: Bool {
+        guard sessions.count > 1, canNavigate(), let current else { return false }
+        return !current.lineEditPending && !current.textView.hasMarkedText() &&
+            current.presentation?.csv?.hasPendingCellEdit != true
+    }
+
+    /// Move to a final zero-based position. Replacing tabViewItems causes
+    /// AppKit to select other documents and detach the live text responder.
+    /// When moving the active tab, shift its inactive neighbours instead.
+    @discardableResult
+    func move(_ id: UUID, to destination: Int) -> Bool {
+        guard canReorder, sessions.indices.contains(destination),
+              let from = sessions.firstIndex(where: { $0.id == id }), from != destination else { return false }
+        let movingCurrent = sessions[from] === current
+        let sourceIndex = movingCurrent ? destination : from
+        let targetIndex = movingCurrent ? from : destination
+        for _ in 0..<(movingCurrent ? abs(destination - from) : 1) {
+            let session = sessions.remove(at: sourceIndex)
+            sessions.insert(session, at: targetIndex)
+            view.removeTabViewItem(session.item)
+            view.insertTabViewItem(session.item, at: targetIndex)
+        }
+        rebuild()
+        didReorder?()
+        return true
+    }
+
+    private func destination(for item: NSMenuItem) -> Int? {
+        guard canReorder, let current, let index = sessions.firstIndex(where: { $0 === current }),
+              item.tag == -1 || item.tag == 1, sessions.indices.contains(index + item.tag) else { return nil }
+        return index + item.tag
+    }
+
+    @objc private func moveCurrent(_ item: NSMenuItem) {
+        guard item.menu === menu, let target = destination(for: item), let current else { return }
+        move(current.id, to: target)
+    }
+
     private func rebuild() {
         version &+= 1
         for row in rows.values { menu.removeItem(row.item) }
         let previous = rows
         rows.removeAll(keepingCapacity: true)
-        let titles = FileDisplay.titles(sessions.map { ($0.name, $0.documentURL) })
+        // Untitled (1) must keep its name when dragged past Untitled (2).
+        let creationOrder = sessions.sorted {
+            (previous[$0.id]?.created ?? version) < (previous[$1.id]?.created ?? version)
+        }
+        let titles = FileDisplay.titles(creationOrder.map { ($0.name, $0.documentURL) })
+        let labels = Dictionary(uniqueKeysWithValues: zip(creationOrder.map(\.id), titles))
         for (index, session) in sessions.enumerated() {
-            let title = titles[index]
+            let title = labels[session.id] ?? FileDisplay.singleLine(session.name)
             let dirty = previous[session.id]?.dirty ?? session.dirty
             let label = title + (dirty ? " •" : "")
             let item = menu.addItem(withTitle: label, action: #selector(select(_:)),
@@ -114,13 +165,15 @@ final class DocumentTabs: NSObject, NSMenuItemValidation {
             item.toolTip = session.documentURL.map { FileDisplay.sanitized($0.path) }
             session.item.toolTip = item.toolTip
             if session.item.label != label { session.item.label = label }
-            rows[session.id] = Row(name: session.name, url: session.documentURL, title: title, item: item, dirty: dirty)
+            rows[session.id] = Row(created: previous[session.id]?.created ?? version, name: session.name,
+                                   url: session.documentURL, title: title, item: item, dirty: dirty)
         }
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard item.menu === menu else { return false }
         if item.action == #selector(cycle(_:)) { return sessions.count > 1 && canNavigate() }
+        if item.action == #selector(moveCurrent(_:)) { return destination(for: item) != nil }
         guard let id = item.representedObject as? UUID, rows[id]?.item === item else { return false }
         item.state = id == (view.selectedTabViewItem?.identifier as? UUID) ? .on : .off
         return canNavigate()

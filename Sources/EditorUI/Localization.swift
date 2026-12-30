@@ -108,6 +108,8 @@ public enum L10n {
         case allTabs = "action.all_tabs"
         case previousTab = "action.previous_tab"
         case nextTab = "action.next_tab"
+        case moveTabLeft = "action.move_tab_left"
+        case moveTabRight = "action.move_tab_right"
         case largeText = "status.large_text"
         case denseSyntax = "status.dense_syntax"
         case longLineLayout = "status.long_line_layout"

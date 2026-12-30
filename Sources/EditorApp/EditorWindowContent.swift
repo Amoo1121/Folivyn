@@ -23,6 +23,7 @@ final class EditorWindowContent: NSView {
         hint = LaunchHint(target: target)
         strip = DocumentTabStrip(documents: documents, target: target)
         strip.onClose = { [weak target] id in target?.closeTab(id: id) }
+        documents.didReorder = { [weak strip] in strip?.update() }
         super.init(frame: .zero)
         tabs.tabViewType = .noTabsNoBorder
         tabs.allowsTruncatedLabels = true

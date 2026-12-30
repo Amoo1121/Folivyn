@@ -44,6 +44,8 @@
 "action.all_tabs" = "显示所有标签";
 "action.previous_tab" = "上一个标签";
 "action.next_tab" = "下一个标签";
+"action.move_tab_left" = "将标签向左移";
+"action.move_tab_right" = "将标签向右移";
 "status.large_text" = "大文本：纯文本模式";
 "status.long_line_layout" = "超长行 · 横向滚动";
 "long_line.title" = "这一行过长，无法编辑";

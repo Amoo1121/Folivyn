@@ -44,6 +44,8 @@
 "action.all_tabs" = "Show All Tabs";
 "action.previous_tab" = "Previous Tab";
 "action.next_tab" = "Next Tab";
+"action.move_tab_left" = "Move Tab Left";
+"action.move_tab_right" = "Move Tab Right";
 "status.large_text" = "Large text: plain text mode";
 "status.long_line_layout" = "Long lines · Horizontal scrolling";
 "long_line.title" = "This line is too long to edit";

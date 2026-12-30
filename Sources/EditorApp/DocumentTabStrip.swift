@@ -57,7 +57,8 @@ final class DocumentTabStrip: NSView {
         if version != documents.version {
             let tabs = documents.tabs
             let ids = tabs.map(\.id)
-            if ids != order {
+            let orderChanged = ids != order
+            if orderChanged {
                 let keeping = Set(ids)
                 for id in order where !keeping.contains(id) {
                     entries.removeValue(forKey: id)?.removeFromSuperview()
@@ -74,6 +75,10 @@ final class DocumentTabStrip: NSView {
                     track.addSubview(entry)
                 }
                 entry.update(tab)
+            }
+            if orderChanged {
+                // Keyboard focus and VoiceOver should follow the visual order.
+                track.subviews = order.compactMap { entries[$0] }
             }
             version = documents.version
         }
