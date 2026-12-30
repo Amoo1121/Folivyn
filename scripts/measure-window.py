@@ -93,10 +93,29 @@ def measure(mode, executable, folder):
     return [int(row[3]) / 1e6 for row in records], phases
 
 
+def check_drag(source, executable, folder):
+    names = ("sample.py", "sample.csv", "sample.json")
+    for name in names:
+        shutil.copyfile(source / name, folder / name)
+    env = dict(os.environ, FOLIVYN_CHECK_MODE="drop", FOLIVYN_CHECK_DIRECTORY=str(folder),
+               FOLIVYN_RECOVERY_DIRECTORY=str(folder / "recovery"))
+    print("Drag each blue source onto the editor, check the three tabs, then quit WindowChecks.", flush=True)
+    result = subprocess.run(["/usr/bin/sandbox-exec", "-p", "(version 1) (allow default) (deny network*)",
+                             executable, "-AppleLanguages", "(en)"], env=env, text=True,
+                            stdout=subprocess.PIPE, check=True, timeout=300)
+    records = [line for line in result.stdout.splitlines() if line.startswith("DROP ")]
+    print(records)
+    if not {"DROP 1 copied", "DROP 2 copied"}.issubset(records):
+        raise RuntimeError("Both file drags must complete as a copy")
+    for name in names:
+        if checksum(source / name) != checksum(folder / name):
+            raise RuntimeError("A sample file changed")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("fixtures", type=Path)
-    parser.add_argument("--mode", choices=["cold", "warm", "edits", "keys", "suite", "data", *DATA], default="suite")
+    parser.add_argument("--mode", choices=["cold", "warm", "edits", "keys", "suite", "data", "drop", *DATA], default="suite")
     args = parser.parse_args()
     executable = build()
     modes = ["cold", "warm", "edits"] if args.mode == "suite" else [args.mode]
@@ -104,6 +123,8 @@ def main():
         modes = list(DATA)
     with tempfile.TemporaryDirectory(dir=BUILD) as scratch:
         folder = Path(scratch)
+        if args.mode == "drop":
+            return check_drag(args.fixtures, executable, folder)
         report = {"sha256": {}, "trials": {}, "date": datetime.now(timezone.utc).isoformat()}
         files = [DATA[m] for m in modes if m in DATA]
         for name, size in files or [("source-1048576.py", 1 << 20), ("ordinary-10m.py", 10 << 20)]:

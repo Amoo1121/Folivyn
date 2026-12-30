@@ -8,6 +8,23 @@ windows. These observations supplement the earlier
 
 ## File drops, 2026-12-30
 
+Run `python3 scripts/measure-window.py /path/to/fixtures --mode drop`
+using the files from `scripts/create-validation-fixtures.py`. The separate
+diagnostic app adds two local sources to the bottom of the window. Drag
+them onto the editor before quitting the app. The script checks the two
+copy results and verifies the three file hashes. The test areas exist
+only in this build.
+
+Computer Use performed four native drags on a network-denied release
+build. The first opened a Python sample on the launch surface. After
+a Unicode edit, dropping the CSV and JSON pair on the source added two
+tabs in order. The JSON tree showed four values. Dropping the Python
+URL on that tree selected the existing dirty tab, and one Undo restored
+the exact original source. The table showed three rows, two columns,
+`00123` and `with,comma`. Dropping Python on the table again selected
+the same tab. Every session reported a copy and all samples remained
+byte-identical. The source and destination belonged to one application.
+
 The test `testWindowAndSourceDragHooksProtectCompositionAndRevalidateAtDrop`
 calls the window and source drag methods with an `NSDraggingInfo` test
 double and two real local URLs on a private pasteboard. A move-only offer

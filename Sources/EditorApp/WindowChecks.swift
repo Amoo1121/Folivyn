@@ -37,8 +37,12 @@ final class WindowChecks {
     static func start(opening: DocumentOpenQueue, documents: DocumentTabs) {
         let environment = ProcessInfo.processInfo.environment
         guard Bundle.main.bundleIdentifier == "io.github.amoo1121.Folivyn.WindowChecks",
-              let mode = Mode(rawValue: environment["FOLIVYN_CHECK_MODE"] ?? ""),
-              let path = environment["FOLIVYN_CHECK_DIRECTORY"],
+              let path = environment["FOLIVYN_CHECK_DIRECTORY"] else { return }
+        if environment["FOLIVYN_CHECK_MODE"] == "drop", let content = documents.view.window?.contentView {
+            SampleDragSource.install(in: content, directory: URL(fileURLWithPath: path))
+            return
+        }
+        guard let mode = Mode(rawValue: environment["FOLIVYN_CHECK_MODE"] ?? ""),
               let origin = UInt64(environment["FOLIVYN_CHECK_ORIGIN"] ?? "") else { return }
         let check = WindowChecks(mode, folder: URL(fileURLWithPath: path, isDirectory: true),
                                  opening: opening, documents: documents)
