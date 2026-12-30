@@ -130,7 +130,12 @@ final class DocumentPresentationTests: XCTestCase {
         XCTAssertFalse(session.dirty)
         XCTAssertTrue(session.undoStack.canUndo)
         presentation.view.undo(nil)
-        try await waitUntil { json.parseError != nil }
+        try await waitUntil { json.displayedRevision == session.revision }
+        XCTAssertNil(json.structure)
+        XCTAssertNil(json.parseError)
+        XCTAssertFalse(json.inspector.notice.isHidden)
+        XCTAssertFalse(json.inspector.notice.stringValue.isEmpty)
+        XCTAssertTrue(json.inspector.showError.isHidden)
         XCTAssertEqual(session.textView.string, "")
         XCTAssertTrue(session.dirty)
         XCTAssertEqual(try DocumentFile.read(loaded.url).text, original)

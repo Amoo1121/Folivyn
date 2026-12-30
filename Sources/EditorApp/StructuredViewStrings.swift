@@ -56,6 +56,8 @@ enum StructuredViewStrings {
         strings.copyPointer = L10n.text(.jsonCopyPointer)
         strings.showError = L10n.text(.jsonShowError)
         strings.loading = L10n.text(.jsonLoading)
+        strings.empty = L10n.text(.jsonEmpty)
+        strings.matchTotal = { $0 == 1 ? L10n.text(.oneMatch) : L10n.format(.matchTotal, $0) }
         strings.searching = L10n.text(.searching)
         strings.noMatches = L10n.text(.noMatches)
         strings.duplicateKey = L10n.text(.jsonDuplicate)

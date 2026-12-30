@@ -58,6 +58,9 @@
 "welcome.open" = "Open File…";
 "csv.selection" = "Record %ld, column %ld";
 "csv.edit_hint" = "Return adds a line. Press ⌘Return to apply.";
+"json.empty" = "Type JSON in the source to explore its structure here.";
+"json.match_total" = "%ld matches";
+"json.one_match" = "1 match";
 "status.unsaved" = "Unsaved";
 "status.disk_changed" = "File changed on disk. Reload or save a copy.";
 "status.new_document" = "New document";

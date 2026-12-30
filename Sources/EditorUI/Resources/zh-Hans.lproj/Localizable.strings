@@ -58,6 +58,9 @@
 "welcome.open" = "打开文件…";
 "csv.selection" = "第 %ld 条记录，第 %ld 列";
 "csv.edit_hint" = "回车换行，按 ⌘ 回车应用更改。";
+"json.empty" = "在左侧输入 JSON，即可在这里查看结构。";
+"json.match_total" = "%ld 个匹配项";
+"json.one_match" = "1 个匹配项";
 "status.unsaved" = "未保存";
 "status.disk_changed" = "磁盘文件已变化，请重新加载或另存";
 "status.new_document" = "新文档";

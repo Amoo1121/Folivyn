@@ -1,5 +1,6 @@
 import AppKit
 import EditorCore
+import EditorUI
 
 /// A read-only projection of a specific source revision. All edits stay in the
 /// source text view; this controller only asks its owner to select source ranges.
@@ -16,6 +17,8 @@ final class JSONTreeController: NSViewController, NSOutlineViewDataSource,
         var copyPointer = "Copy JSON Pointer"
         var showError = "Show Error in Source"
         var loading = "Reading JSON…"
+        var empty = "Type JSON in the source to explore its structure here."
+        var matchTotal: (Int) -> String = { "\($0) matches" }
         var searching = "Searching…"
         var noMatches = "No matches"
         var duplicateKey = "Duplicate key"
@@ -37,14 +40,15 @@ final class JSONTreeController: NSViewController, NSOutlineViewDataSource,
     typealias Snapshot = () -> (String, UInt64)
     typealias Parser = @Sendable (String) throws -> JSONStructure
 
-    let outlineView = NSOutlineView()
-    let searchField = NSSearchField()
-    private let scrollView = NSScrollView()
-    private let status = NSTextField(wrappingLabelWithString: "")
-    private let previousButton = NSButton()
-    private let nextButton = NSButton()
-    private let copyButton = NSButton()
-    private let errorButton = NSButton()
+    let inspector = JSONInspectorView()
+    var outlineView: NSOutlineView { inspector.outline }
+    var searchField: NSSearchField { inspector.search }
+    private var scrollView: NSScrollView { inspector.scroll }
+    private var status: NSTextField { inspector.status }
+    private var previousButton: NSButton { inspector.previous }
+    private var nextButton: NSButton { inspector.next }
+    private var copyButton: NSButton { inspector.copy }
+    private var errorButton: NSButton { inspector.showError }
     private let snapshot: Snapshot
     private let selectSource: (NSRange) -> Void
     private let strings: Strings
@@ -79,68 +83,54 @@ final class JSONTreeController: NSViewController, NSOutlineViewDataSource,
     }
 
     override func loadView() {
-        view = NSView()
+        view = inspector
         let key = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("key"))
         key.title = strings.keyColumn
+        key.minWidth = 118
         key.width = 180
+        key.resizingMask = [.userResizingMask]
         let value = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("value"))
         value.title = strings.valueColumn
-        value.width = 260
+        value.minWidth = 108
+        value.width = 210
+        value.resizingMask = [.userResizingMask]
         outlineView.addTableColumn(key)
         outlineView.addTableColumn(value)
         outlineView.outlineTableColumn = key
         outlineView.dataSource = self
         outlineView.delegate = self
-        outlineView.rowSizeStyle = .small
-        outlineView.usesAlternatingRowBackgroundColors = true
-        outlineView.allowsMultipleSelection = false
-        outlineView.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
-        scrollView.documentView = outlineView
-        scrollView.hasVerticalScroller = true
-        scrollView.hasHorizontalScroller = true
-        scrollView.autohidesScrollers = true
         searchField.placeholderString = strings.searchPlaceholder
         searchField.delegate = self
         searchField.sendsSearchStringImmediately = true
         searchField.setAccessibilityLabel(strings.searchPlaceholder)
-        configure(previousButton, title: strings.previous, action: #selector(previousMatch))
-        configure(nextButton, title: strings.next, action: #selector(nextMatch))
-        configure(copyButton, title: strings.copyPointer, action: #selector(copyJSONPointer))
-        configure(errorButton, title: strings.showError, action: #selector(showParseError))
-        status.font = .systemFont(ofSize: 11)
-        status.textColor = .secondaryLabelColor
-        status.maximumNumberOfLines = 3
-        let searchRow = NSStackView(views: [searchField, previousButton, nextButton])
-        searchRow.spacing = 6
-        let footer = NSStackView(views: [copyButton, errorButton])
-        footer.spacing = 6
-        for child in [searchRow, scrollView, status, footer] {
-            child.translatesAutoresizingMaskIntoConstraints = false
-            view.addSubview(child)
-        }
-        NSLayoutConstraint.activate([
-            searchRow.topAnchor.constraint(equalTo: view.topAnchor, constant: 8),
-            searchRow.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
-            searchRow.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
-            searchField.widthAnchor.constraint(greaterThanOrEqualToConstant: 100),
-            scrollView.topAnchor.constraint(equalTo: searchRow.bottomAnchor, constant: 6),
-            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: status.topAnchor, constant: -6),
-            status.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
-            status.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
-            status.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -6),
-            footer.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
-            footer.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -8)
-        ])
+        configure(previousButton, title: strings.previous, icon: "chevron.up", action: #selector(previousMatch))
+        configure(nextButton, title: strings.next, icon: "chevron.down", action: #selector(nextMatch))
+        configure(copyButton, title: strings.copyPointer, icon: "doc.on.doc", action: #selector(copyJSONPointer))
+        configure(errorButton, title: strings.showError, icon: "arrow.left", action: #selector(showParseError))
         updateButtons()
     }
 
-    private func configure(_ button: NSButton, title: String, action: Selector) {
+    private func configure(_ button: NSButton, title: String, icon: String, action: Selector) {
         button.title = title
+        button.setAccessibilityLabel(title)
+        button.toolTip = title
+        button.image = EditorSymbol.image(icon, size: 11, weight: .semibold)
+        button.imagePosition = (button === previousButton || button === nextButton) ? .imageOnly : .imageLeading
         button.bezelStyle = .rounded
+        button.controlSize = .small
+        button.font = .systemFont(ofSize: 12, weight: .medium)
         button.target = self
         button.action = action
+    }
+
+    func outlineViewColumnDidResize(_ notification: Notification) {
+        if let column = notification.userInfo?["NSTableColumn"] as? NSTableColumn {
+            inspector.rememberManualWidth(column)
+        }
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
+        StructureRow.make(in: outlineView, row: max(0, outlineView.row(forItem: item)))
     }
 
     /// Call after any source edit, undo/redo or Reload, with a new source revision.
@@ -157,8 +147,16 @@ final class JSONTreeController: NSViewController, NSOutlineViewDataSource,
         matches = []
         matchIndex = nil
         outlineView.reloadData()
+        inspector.displayNotice(nil)
         status.stringValue = strings.loading
         updateButtons()
+        if text.isEmpty {
+            displayedRevision = revision
+            status.stringValue = ""
+            inspector.displayNotice(strings.empty)
+            updateButtons()
+            return
+        }
         let parser = self.parser
         parseTask = Task { @MainActor [weak self] in
             // Coalesce typing before the bounded parser enters its worker task.
@@ -188,6 +186,8 @@ final class JSONTreeController: NSViewController, NSOutlineViewDataSource,
                 self.beginSearch()
             case .failure(let error):
                 self.showFailure(error, in: text)
+                self.inspector.displayNotice(self.status.stringValue, warning: self.parseError != nil)
+                self.status.stringValue = ""
             }
             self.parseTask = nil
             self.updateButtons()
@@ -235,19 +235,41 @@ final class JSONTreeController: NSViewController, NSOutlineViewDataSource,
 
     func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
         guard let item = item as? JSONTreeItem, let column = tableColumn else { return nil }
-        let field = (outlineView.makeView(withIdentifier: column.identifier, owner: self) as? NSTextField)
-            ?? NSTextField(labelWithString: "")
+        let field: NSTextField
+        if let existing = outlineView.makeView(withIdentifier: column.identifier, owner: self) as? NSTextField {
+            field = existing
+        } else {
+            field = NSTextField(labelWithString: "")
+            let cell = JSONLabelCell(textCell: "")
+            cell.isEditable = false
+            cell.isBordered = false
+            cell.drawsBackground = false
+            cell.usesSingleLineMode = true
+            field.cell = cell
+        }
         field.identifier = column.identifier
-        field.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        field.font = .monospacedSystemFont(ofSize: 12.5, weight: .regular)
+        field.maximumNumberOfLines = 1
         field.lineBreakMode = .byTruncatingTail
         if column.identifier.rawValue == "key" {
             field.stringValue = Self.displaySlice(item.label as NSString,
                                                  range: NSRange(location: 0, length: item.label.utf16.count))
                 + (item.duplicateKey ? " · \(strings.duplicateKey)" : "")
-            field.textColor = item.duplicateKey ? .systemOrange : .labelColor
+            field.textColor = item.duplicateKey ? EditorTheme.warning : EditorTheme.key
+            if item.parent == nil {
+                field.textColor = EditorTheme.ink
+                field.font = .systemFont(ofSize: 13, weight: .semibold)
+            }
         } else {
             field.stringValue = valueSummary(for: item)
-            field.textColor = .secondaryLabelColor
+            switch item.node.value {
+            case .object, .array:
+                field.textColor = EditorTheme.secondary
+                field.font = .systemFont(ofSize: 12.5, weight: .medium)
+            case .string: field.textColor = EditorTheme.string
+            case .number: field.textColor = EditorTheme.number
+            case .bool, .null: field.textColor = EditorTheme.keyword
+            }
         }
         field.toolTip = field.stringValue
         return field
@@ -308,8 +330,20 @@ final class JSONTreeController: NSViewController, NSOutlineViewDataSource,
                 Self.displaySlice($0.value as NSString,
                                   range: NSRange(location: 0, length: $0.value.utf16.count))
             })
+        copyButton.isHidden = pointer == nil
+        if let pointer {
+            let label = pointer.value.isEmpty ? strings.root : FileDisplay.singleLine(copyButton.toolTip ?? "")
+            copyButton.toolTip = copyButton.toolTip.map(FileDisplay.sanitized)
+            inspector.path.stringValue = pointer.isAmbiguous ? strings.ambiguousPointer : label
+            inspector.path.textColor = pointer.isAmbiguous ? EditorTheme.warning : EditorTheme.accent
+            inspector.path.toolTip = copyButton.toolTip
+        } else {
+            inspector.path.stringValue = ""
+            inspector.path.toolTip = nil
+        }
         errorButton.isHidden = parseError == nil
         errorButton.isEnabled = isCurrent && parseError != nil
+        inspector.needsLayout = true
     }
 
     @objc private func copyJSONPointer() {
@@ -324,6 +358,16 @@ final class JSONTreeController: NSViewController, NSOutlineViewDataSource,
     }
 
     func controlTextDidChange(_ obj: Notification) { beginSearch() }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        guard control === searchField, !textView.hasMarkedText(), !matches.isEmpty else { return false }
+        if commandSelector == #selector(NSResponder.insertNewline(_:)) {
+            if NSApp.currentEvent?.modifierFlags.contains(.shift) == true { previousMatch() }
+            else { nextMatch() }
+            return true
+        }
+        return false
+    }
 
     func setSearchQuery(_ query: String) {
         loadViewIfNeeded()
@@ -358,7 +402,7 @@ final class JSONTreeController: NSViewController, NSOutlineViewDataSource,
                   self.searchGeneration == requestedGeneration,
                   self.displayedRevision == revision, self.isCurrent else { return }
             self.matches = results
-            self.status.stringValue = results.isEmpty ? self.strings.noMatches : self.strings.matchCount(0, results.count)
+            self.status.stringValue = results.isEmpty ? self.strings.noMatches : self.strings.matchTotal(results.count)
             self.searchTask = nil
             self.updateButtons()
         }

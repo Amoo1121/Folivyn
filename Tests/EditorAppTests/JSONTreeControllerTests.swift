@@ -5,6 +5,71 @@ import XCTest
 
 final class JSONTreeControllerTests: XCTestCase {
     @MainActor
+    func testInspectorFitsNarrowWindowsAndShowsTheMatchingEscapedPointer() async throws {
+        _ = NSApplication.shared
+        let text = #"{"a/b":{"~item":[{"key":"needle"}]},"safe":true}"#
+        var ranges = [NSRange]()
+        let controller = JSONTreeController(snapshot: { (text, 1) }, selectSource: { ranges.append($0) })
+        defer { controller.cancel() }
+        controller.refresh(immediately: true)
+        try await waitUntil { controller.displayedRevision == 1 }
+        let inspector = controller.inspector
+        XCTAssertTrue(inspector.copy.isHidden)
+        for width: CGFloat in [450, 280, 700] {
+            inspector.setFrameSize(NSSize(width: width, height: 350))
+            inspector.layoutSubtreeIfNeeded()
+            XCTAssertEqual(inspector.outline.tableColumns.map(\.width).reduce(0, +),
+                           inspector.scroll.contentSize.width, accuracy: 1)
+            XCTAssertFalse(inspector.previous.frame.intersects(inspector.search.frame))
+        }
+        controller.setSearchQuery("needle")
+        try await waitUntil { inspector.next.isEnabled }
+        let searchEditor = NSTextView()
+        XCTAssertTrue(controller.control(inspector.search, textView: searchEditor,
+                                         doCommandBy: #selector(NSResponder.insertNewline(_:))))
+        inspector.layoutSubtreeIfNeeded()
+        XCTAssertEqual(inspector.path.stringValue, "/a~1b/~0item/0/key")
+        XCTAssertEqual(ranges.last.map { (text as NSString).substring(with: $0) }, #""needle""#)
+        XCTAssertFalse(inspector.copy.isHidden)
+        XCTAssertFalse(inspector.path.isHidden)
+        XCTAssertTrue(inspector.copy.isEnabled)
+        inspector.setFrameSize(NSSize(width: 280, height: 350))
+        inspector.layoutSubtreeIfNeeded()
+        XCTAssertEqual(inspector.copy.imagePosition, .imageOnly)
+        XCTAssertFalse(inspector.copy.frame.intersects(inspector.status.frame))
+        XCTAssertTrue(inspector.bounds.contains(inspector.copy.frame))
+    }
+
+    @MainActor
+    func testEmptyJSONHidesErrorsAndInvalidatesThePreviousPointer() async throws {
+        _ = NSApplication.shared
+        var text = #"{"ok":1}"#
+        var revision: UInt64 = 1
+        let controller = JSONTreeController(snapshot: { (text, revision) }, selectSource: { _ in })
+        defer { controller.cancel() }
+        controller.refresh(immediately: true)
+        try await waitUntil { controller.displayedRevision == 1 }
+        controller.outlineView.selectRowIndexes([1], byExtendingSelection: false)
+        XCTAssertNotNil(controller.selectedPointer)
+        text = ""
+        revision += 1
+        controller.refresh(immediately: true)
+        XCTAssertEqual(controller.displayedRevision, revision)
+        XCTAssertNil(controller.selectedPointer)
+        XCTAssertNil(controller.parseError)
+        XCTAssertFalse(controller.inspector.notice.isHidden)
+        XCTAssertTrue(controller.inspector.copy.isHidden)
+        XCTAssertTrue(controller.inspector.showError.isHidden)
+        XCTAssertTrue(controller.inspector.path.stringValue.isEmpty)
+        text = "{"
+        revision += 1
+        controller.refresh(immediately: true)
+        try await waitUntil { controller.displayedRevision == revision }
+        XCTAssertNotNil(controller.parseError)
+        XCTAssertFalse(controller.inspector.showError.isHidden)
+    }
+
+    @MainActor
     func testReadOnlyTreePreservesOrderDuplicatesAndNumberLexemes() async throws {
         _ = NSApplication.shared
         let source = #"{"a":900719925474099312345,"a":1.2300e+04,"nested":{"items":[true,null]}}"#
