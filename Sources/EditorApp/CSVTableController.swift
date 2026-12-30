@@ -381,8 +381,8 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
     private func updateColumnTitles() {
         for column in tableView.tableColumns {
             guard let index = Int(column.identifier.rawValue) else { continue }
-            let header = usesFirstRowAsHeader ? parsed?.document.field(row: 0, column: index)?.value : nil
-            column.title = header.flatMap { $0.isEmpty ? nil : Self.singleLinePreview($0, scalarLimit: 120) } ?? strings.columnTitle(index + 1)
+            let header = usesFirstRowAsHeader ? parsed?.document.field(row: 0, column: index)?.displayPrefix(scalars: 120) : nil
+            column.title = header.flatMap { $0.isEmpty ? nil : Self.singleLinePreview($0) } ?? strings.columnTitle(index + 1)
             column.headerCell.stringValue = column.title
         }
     }
@@ -431,7 +431,7 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
         }
         if let column = Int(tableColumn.identifier.rawValue) {
             if let field = parsed.document.field(row: record, column: column) {
-                let value = field.value
+                let value = field.displayPrefix(scalars: 512)
                 // A virtual table still must not lay out a multi-megabyte field
                 // inside one cell. The editor sheet retains the complete value.
                 cell.textField?.stringValue = Self.singleLinePreview(value)
@@ -452,9 +452,8 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
 
     /// Hard breaks can overflow a fixed-height NSTextField even when its maximum
     /// line count is one. This is display-only; CellEdit keeps the exact value.
-    private static func singleLinePreview(_ value: String, scalarLimit: Int = 512) -> String {
-        var preview = String(value.unicodeScalars.prefix(scalarLimit))
-            .replacingOccurrences(of: "\r\n", with: " ↵ ")
+    private static func singleLinePreview(_ value: String) -> String {
+        var preview = value.replacingOccurrences(of: "\r\n", with: " ↵ ")
         for separator in ["\r", "\n", "\u{85}", "\u{2028}", "\u{2029}"] {
             preview = preview.replacingOccurrences(of: separator, with: " ↵ ")
         }

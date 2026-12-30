@@ -3,6 +3,21 @@ import XCTest
 @testable import EditorCore
 
 final class CSVDocumentTests: XCTestCase {
+    func testDisplayPrefixBoundsRawDecodingAndPreservesQuotedScalars() throws {
+        let values = ["", "a🦊", "a🦊b", "\"🦊\"", "e\u{301}🇨🇳\n", String(repeating: "👩🏽‍💻\"", count: 5_000)]
+        let source = values.map { "\"" + $0.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
+            .joined(separator: ",") + ",a🦊b"
+        let document = try CSVDocument.parse(source, delimiter: .comma)
+        for (index, value) in (values + ["a🦊b"]).enumerated() {
+            let field = try XCTUnwrap(document.field(row: 0, column: index))
+            for count in [-1, 0, 1, 2, 3, 4, 7, 11, 511, 512, .max] {
+                let expected = String(value.unicodeScalars.prefix(min(512, max(0, count))))
+                XCTAssertEqual(Array(field.displayPrefix(scalars: count).utf8), Array(expected.utf8))
+            }
+            XCTAssertEqual(field.value, value)
+        }
+    }
+
     func testValuesStayStringsAndUnicodeRangesUseUTF16() throws {
         let source = "中文🦊,00123,9223372036854775808123,2026-10-27,\"=SUM(1,2)\",e\u{301}"
         let document = try CSVDocument.parse(source, delimiter: .comma)

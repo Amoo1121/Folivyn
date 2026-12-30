@@ -79,6 +79,23 @@ public struct CSVField: Sendable {
         return rawText
     }
 
+    /// Drawing and measuring a cell must not decode the entire field. Each
+    /// displayed scalar occupies at most two UTF-16 units, including "" escapes.
+    /// Clip before extracting so a very long field never crosses into AppKit.
+    public func displayPrefix(scalars: Int) -> String {
+        let limit = min(max(0, scalars), 512)
+        guard limit > 0 else { return "" }
+        let start = rawRange.location + (isQuoted ? 1 : 0)
+        let available = rawRange.length - (isQuoted ? 2 : 0)
+        var length = min(available, limit * 2)
+        if length < available && (0xD800...0xDBFF).contains(source.text.character(at: start + length - 1)) {
+            length -= 1
+        }
+        let raw = source.text.substring(with: NSRange(location: start, length: length))
+        let decoded = isQuoted ? raw.replacingOccurrences(of: "\"\"", with: "\"") : raw
+        return String(decoded.unicodeScalars.prefix(limit))
+    }
+
     fileprivate var rawText: String { source.text.substring(with: rawRange) }
 }
 
