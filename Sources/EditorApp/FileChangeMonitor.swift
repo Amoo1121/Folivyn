@@ -44,22 +44,32 @@ final class FileChangeMonitor {
         }
         let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor,
             eventMask: [.write, .extend, .attrib, .delete, .rename, .link, .revoke], queue: queue)
-        source.setEventHandler { [weak self] in
-            Task { @MainActor [weak self] in self?.scheduleCheck() }
+        source.setEventHandler { [weak self, weak source] in
+            let lostParent = isDirectory && source?.data.intersection([.delete, .rename, .revoke]).isEmpty == false
+            Task { @MainActor [weak self] in self?.scheduleCheck(lostParent: lostParent) }
         }
         source.setCancelHandler { Darwin.close(descriptor) }
         source.resume()
         return source
     }
 
-    private func scheduleCheck() {
+    private func scheduleCheck(lostParent: Bool) {
         guard !stopped else { return }
+        // A replacement directory can still be empty at the next check.
+        // Remember to watch it even if a file event started the same burst.
+        if lostParent {
+            directorySource?.cancel()
+            directorySource = nil
+        }
         // Coalesce a burst, but don't postpone forever during continuous writes.
         guard pending == nil else { return }
         pending = Task { @MainActor [weak self] in
             do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
             guard let self, !self.stopped else { return }
             self.pending = nil
+            if self.directorySource == nil {
+                self.directorySource = self.observe(self.url.deletingLastPathComponent(), isDirectory: true)
+            }
             self.fileSource?.cancel()
             self.fileSource = self.observe(self.url, isDirectory: false)
             self.changed()

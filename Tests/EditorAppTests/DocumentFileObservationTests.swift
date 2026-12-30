@@ -144,6 +144,29 @@ final class DocumentFileObservationTests: XCTestCase {
     }
 
     @MainActor
+    func testReplacingParentThenRestoringFileIsObservedWithoutReactivation() async throws {
+        _ = NSApplication.shared
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let parent = directory.appendingPathComponent("watched", isDirectory: true)
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: false)
+        let loaded = try DocumentFile.save("baseline", to: parent.appendingPathComponent("source.txt"), encoding: .utf8)
+        let session = EditorSession(file: loaded)
+        let observation = DocumentFileObservation(session: session)
+        defer { observation.stop(); session.detach() }
+        try await waitUntil { !observation.isReading }
+        // A build replaces a directory, then populates the replacement later.
+        try FileManager.default.moveItem(at: parent, to: directory.appendingPathComponent("old-parent"))
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: false)
+        try await waitUntil { session.diskChanged && !observation.isReading }
+        try Data(loaded.text.utf8).write(to: loaded.url)
+        try await waitUntil { !session.diskChanged && !observation.isReading }
+        try Data("later".utf8).write(to: loaded.url)
+        try await waitUntil { session.diskChanged }
+        XCTAssertEqual(session.textView.string, loaded.text)
+    }
+
+    @MainActor
     func testActivationReconnectsParentDirectoryAfterItIsRecreated() async throws {
         _ = NSApplication.shared
         let directory = try temporaryDirectory()
