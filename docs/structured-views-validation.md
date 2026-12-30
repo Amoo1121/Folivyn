@@ -1,17 +1,44 @@
 # Find and structured-view validation
 
-Test date: 2026-11-03. Status: **implemented with scoped native evidence**; broader V1 acceptance remains open.
+## Editor window checks, December 30, 2026
 
-This record covers the native Find/Replace, CSV/TSV table, and JSON tree work
-following the earlier [text-editor acceptance](native-validation.md). The native
-observations below were made by the root agent through CUA against synthetic
-fixtures. File-byte assertions supplement window observations where stated.
-Screenshots were inspected through the native automation session; no screenshot files are published here.
+The [README examples](../README.md#structured-files) show both views.
+Reproduce them with `./scripts/render-examples.sh`. That test draws
+the editor area of a real AppKit window to a bitmap from local sample
+data. It renders light and dark examples in both languages. The title
+bar, desktop and other applications are outside the image.
 
-These observations establish the fixture workflows below, not complete V1 acceptance.
-Finder Space preview has a separate [validation record](quick-look-validation.md).
+The following checks used the network-denied Release app with local files.
 
-## Empty and incomplete input, December 30
+- An empty CSV opened in Source, ready to type. Switching to Table
+  explained how to start a record. The empty JSON showed a neutral prompt.
+  Entering Chinese text as part of a JSON object populated a four-value
+  tree. Undo returned to the empty prompt.
+- In a table with a header, the selection moved to record 2, column 3.
+  The editor applied `时区, "UTC+0"`. Show in Source selected the exact
+  15-character field `"时区, ""UTC+0"""` at line 2, column 17. Undo
+  recovered the original text. An unfinished quoted field offered a
+  jump to line 2, column 3. Command-F from Table opened the native
+  source find bar with replacement available.
+- Searching JSON for `value` returned three results. Return and Shift-Return
+  moved the tree selection and the source token together. The displayed
+  pointer changed between `/readings/0/value` and `/readings/1/value`.
+  A malformed document offered a jump to line 1, column 29.
+- An offscreen narrow window with a 15-level object exposed keys crossing
+  into the value column. Native indentation could produce a negative
+  key width. The revised outline keeps labels and disclosure buttons
+  together inside that column. A 32-level test covers both narrow and
+  wide panes, collapse, expansion and the complete pointer.
+- A separate AppKit responder test starts with focus in the search
+  field, uses Show Error, inserts the missing JSON value and returns
+  to search. The correction takes focus in the source. Moving between
+  search hits keeps the search field active. The original file is
+  unchanged.
+
+See also [preview search](preview-validation.md) and the
+[Finder checks](quick-look-validation.md).
+
+## Earlier empty-file behavior at `96ed0f1`
 
 On the network-denied Release at `96ed0f1` we opened two zero-byte files
 and two incomplete documents together. The CSV warning located an
@@ -23,7 +50,9 @@ restored a five-value tree and Undo restored the parse diagnostic without
 writing the file. The empty CSV required switching to Source, and the
 empty JSON showed an end-of-input diagnostic.
 
-## Native Find and Replace
+## November 3, 2026 baseline
+
+### Native Find and Replace
 
 - Replaced all occurrences of `alpha` with `替换 🦊` through the native Find UI.
   One Undo restored the preceding text; Redo reapplied the replacement.

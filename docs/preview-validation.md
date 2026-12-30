@@ -1,5 +1,22 @@
 # Read-only preview and file observation validation
 
+## Searching a bounded preview, December 30
+
+The editor displays the truncation warning above the text. The footer
+identifies the byte and line budget, encoding and byte counts. In an
+offline Release run, a 13,390,018-byte log contained three occurrences
+of a synthetic marker. Two were within the first 2,000 lines and one
+was beyond the cutoff. The native find bar counted exactly two.
+Command-Option-F exposed no Replace control, and Save stayed disabled.
+After Command-R closed the search bar, the Simplified Chinese window
+returned focus to the preview. Page Down scrolled its visible text.
+
+A separate AppKit test includes Chinese and emoji. It checks forward
+and backward navigation, wraparound, every replacement action, an
+empty hidden editor buffer, exact original bytes and a subsequent
+unavailable file. This search covers only the displayed prefix. Quick
+Look is a separate extension.
+
 ## Real directory replacement and conflicts, December 30
 
 On `96ed0f1` we hid the network-denied editor with an unsaved change,
