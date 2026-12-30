@@ -18,10 +18,17 @@ final class EditorThemeTests: XCTestCase {
                         checkContrast(foreground, background, in: name)
                     }
                 }
-                checkContrast(EditorTheme.ink, EditorTheme.selection, in: name)
+                // A selected CSV or JSON row keeps the colors of the value,
+                // row number, disclosure and any missing-field placeholder.
+                for color in foregrounds + [EditorTheme.subdued, EditorTheme.secondary, EditorTheme.warning] {
+                    checkContrast(color, EditorTheme.selection, in: name)
+                }
+                for background in [EditorTheme.stripe, EditorTheme.chrome, EditorTheme.hover, EditorTheme.warningFill] {
+                    for color in [EditorTheme.secondary, EditorTheme.accent, EditorTheme.warning] {
+                        checkContrast(color, background, in: name)
+                    }
+                }
                 checkContrast(EditorTheme.subdued, EditorTheme.paper, in: name)
-                checkContrast(EditorTheme.secondary, EditorTheme.chrome, in: name)
-                checkContrast(EditorTheme.warning, EditorTheme.warningFill, in: name)
                 let ink = EditorTheme.ink.usingColorSpace(.sRGB)?.redComponent ?? 0.5
                 XCTAssertEqual(ink < 0.5, name == .aqua || name == .accessibilityHighContrastAqua)
             }
