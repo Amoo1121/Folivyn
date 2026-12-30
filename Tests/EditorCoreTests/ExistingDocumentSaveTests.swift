@@ -96,6 +96,17 @@ final class ExistingDocumentSaveTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: target), Data("keep me".utf8))
     }
 
+    func testCancelledPublicationKeepsExactOriginalAndRemovesTemporary() throws {
+        let file = try DocumentFile.save("initial", to: target, encoding: .utf8)
+        XCTAssertThrowsError(try DocumentFile.save("pending", to: target, encoding: .utf8,
+            expectedSnapshot: file.diskSnapshot, beforeNewFilePublish: nil,
+            beforeReplacement: { throw CancellationError() }, requireConfirmedPath: true)) {
+            XCTAssertTrue($0 is CancellationError)
+        }
+        XCTAssertEqual(try Data(contentsOf: target), Data("initial".utf8))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [target.lastPathComponent])
+    }
+
     func testFailureAfterSyncLeavesTheOriginalAndRemovesTheStagedCopy() throws {
         let original = try DocumentFile.save("original", to: target, encoding: .utf8)
         let identity = try attributes(target)

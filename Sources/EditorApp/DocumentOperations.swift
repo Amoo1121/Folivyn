@@ -18,6 +18,10 @@ enum DocumentOperationError: Error, Equatable {
 @MainActor
 enum DocumentOperations {
     static func isReady(_ session: EditorSession) -> Bool {
+        session.saveRequest == nil && canCapture(session)
+    }
+
+    static func canCapture(_ session: EditorSession) -> Bool {
         !session.isReadOnly && !session.lineEditPending && !session.textView.hasMarkedText()
             && session.presentation?.csv?.hasPendingCellEdit != true
     }
@@ -71,7 +75,7 @@ enum DocumentOperations {
                               among sessions: [EditorSession]) throws -> DocumentExport {
         guard request.expectedSnapshot == nil else { throw DocumentFileError.externalConflict(request.url) }
         let checked = try validate(request, for: session, among: sessions, copy: true)
-        return DocumentExport(text: session.textView.string, url: checked.url, encoding: checked.encoding)
+        return DocumentExport(text: SavedText(session.textView.string).string, url: checked.url, encoding: checked.encoding)
     }
 
     /// An oversized draft bypasses the editor. Apply the same destination

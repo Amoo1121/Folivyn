@@ -195,12 +195,13 @@ public enum DocumentFile {
     /// must not silently redirect even a save with an absent-file expectation.
     package static func save(_ text: String, toConfirmedURL url: URL, encoding: TextFileEncoding,
                              expectedSnapshot: DiskSnapshot?) throws -> LoadedTextFile {
-        try save(text, to: url, encoding: encoding, expectedSnapshot: expectedSnapshot,
-                 beforeNewFilePublish: nil, requireConfirmedPath: true)
+        try Task.checkCancellation()
+        return try save(text, to: url, encoding: encoding, expectedSnapshot: expectedSnapshot,
+                        beforeNewFilePublish: { try Task.checkCancellation() },
+                        beforeReplacement: { try Task.checkCancellation() }, requireConfirmedPath: true)
     }
 
-    /// An internal checkpoint lets tests create a competing destination after validation.
-    /// Production callers always use the public entry point without a checkpoint.
+    /// Check cancellation or inject a competing destination immediately before publication.
     static func save(
         _ text: String,
         to url: URL,
@@ -253,6 +254,8 @@ public enum DocumentFile {
                                                      beforePublish: beforeReplacement)
                 }
             }
+        } catch is CancellationError {
+            throw CancellationError()
         } catch DocumentFileError.tooLarge, DocumentFileError.fileNotFound {
             throw DocumentFileError.externalConflict(target)
         } catch let error as DocumentFileError {

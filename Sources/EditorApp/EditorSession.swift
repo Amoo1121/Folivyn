@@ -30,6 +30,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     private(set) var presentation: DocumentPresentation?
     private(set) var fileObservation: DocumentFileObservation?
     var reloadRequest: DocumentReload?
+    var saveRequest: DocumentSave?
     let readOnlyURL: URL?
     let previewReason: FileOpeningDecision.PreviewReason?
     var isReadOnly: Bool { readOnlyURL != nil }
@@ -227,11 +228,15 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
 
     var recoveryContent: DraftRecoveryContent? {
-        guard !isReadOnly, dirty, !textView.hasMarkedText() else { return nil }
+        guard !isReadOnly, needsRecovery, !textView.hasMarkedText() else { return nil }
         let selection = textView.selectedRange()
-        return DraftRecoveryContent(text: textView.string, originPath: file?.url.path ?? recoveryOriginPath,
+        return DraftRecoveryContent(text: SavedText(textView.string).string, originPath: file?.url.path ?? recoveryOriginPath,
             encodingHint: saveEncoding, selection: .init(location: selection.location, length: selection.length))
     }
+
+    // Undo can match the *old* baseline while a different snapshot is
+    // being published. Keep recovery until the final result is known.
+    var needsRecovery: Bool { saveRequest != nil || dirty }
 
     /// Every derived view applies one local edit to this sole source buffer.
     /// A matching revision alone is insufficient: compare exact UTF-16 units too.
@@ -329,6 +334,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         rejectedLongLine = nil
         textView.delegate = nil
         NotificationCenter.default.removeObserver(self, name: nil, object: undoStack)
+        saveRequest?.cancel()
+        saveRequest = nil
         reloadRequest?.cancel()
         stopFileObservation()
         presentation?.cancel()
