@@ -1,5 +1,6 @@
 import AppKit
 import EditorCore
+import EditorUI
 
 /// The app supplies localized copy without tying the controller to resource keys.
 struct CSVTableStrings {
@@ -12,6 +13,8 @@ struct CSVTableStrings {
     var firstRowHeaderTitle = "First row as header"
     var editCell = "Edit Cell…"
     var showSource = "Show in Source"
+    var editHint = "Return adds a line. Press ⌘Return to apply."
+    var selection: (Int, Int) -> String = { "Record \($0), column \($1)" }
     var apply = "Apply"
     var cancel = "Cancel"
     var missing = "Missing field — edit this row in Source to add a field."
@@ -59,7 +62,7 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
         var value: String { snapshot.document.field(row: row, column: column)!.value }
     }
 
-    let tableView = NSTableView()
+    let tableView = CSVGrid()
     private(set) var state: State = .idle
     private(set) var parsed: ParsedSnapshot?
     private(set) var lastError: Error?
@@ -74,13 +77,22 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
     private let replace: (NSRange, String, String, UInt64) -> Bool
     private let selectSource: (NSRange) -> Void
     private let parser: Parser
-    private let status = NSTextField(labelWithString: "")
+    let status = NSTextField(labelWithString: "")
+    private let notice = NSTextField(wrappingLabelWithString: "")
+    private let noticeSymbol = NSImageView()
+    private let noticeStack = NSStackView()
+    private let goToSource = NSButton()
+    private let divider = StructureDivider()
+    private var layout = CSVColumnLayout()
+    private var sizingColumns = false
+    private var availableWidth: CGFloat = 0
     private let scrollView = NSScrollView()
     private let delimiterMenu = NSPopUpButton()
     private let headerToggle = NSButton()
     private let editButton = NSButton()
     private let sourceButton = NSButton()
-    private var selectedColumn = 0
+    private(set) var selectedColumn = 0
+    private weak var activeCell: CSVValueCell?
     private var generation: UInt64 = 0
     private var pendingRevision: UInt64?
     private var pendingText: String?
@@ -128,7 +140,9 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
     deinit { parseTask?.cancel() }
 
     override func loadView() {
-        view = NSView()
+        let pane = StructuredPane()
+        pane.didLayout = { [weak self] in self?.fitColumns(force: false) }
+        view = pane
         let scroll = scrollView
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = true
@@ -137,34 +151,57 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
         scroll.documentView = tableView
         tableView.dataSource = self
         tableView.delegate = self
-        tableView.usesAlternatingRowBackgroundColors = true
-        tableView.rowHeight = 25
+        tableView.style = .plain
+        tableView.backgroundColor = EditorTheme.paper
+        tableView.usesAlternatingRowBackgroundColors = false
+        tableView.rowHeight = 29
+        tableView.intercellSpacing = .zero
+        tableView.usesAutomaticRowHeights = false
+        scroll.backgroundColor = EditorTheme.paper
+        scroll.contentView.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(viewportChanged),
+            name: NSView.frameDidChangeNotification, object: scroll.contentView)
         tableView.columnAutoresizingStyle = .noColumnAutoresizing
         tableView.allowsMultipleSelection = false
         tableView.allowsColumnReordering = false
         tableView.target = self
         tableView.action = #selector(clickedCell)
-        tableView.doubleAction = #selector(editSelectedCell)
+        tableView.doubleAction = #selector(doubleClickedCell)
+        tableView.moveColumn = { [weak self] delta in self?.moveColumn(by: delta) ?? false }
+        tableView.editCell = { [weak self] in
+            guard let self, editButton.isEnabled else { return false }
+            editSelectedCell()
+            return true
+        }
         tableView.setAccessibilityIdentifier("csv-table")
         // A columnless NSTableView refuses first responder while its initial
         // parse is pending. Keep the row-number column present from the start.
         rebuildColumns(0)
-        status.font = .systemFont(ofSize: 11)
-        status.textColor = .secondaryLabelColor
+        status.font = .systemFont(ofSize: 12, weight: .medium)
+        status.textColor = EditorTheme.secondary
         status.lineBreakMode = .byTruncatingTail
         status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         editButton.title = strings.editCell
         editButton.bezelStyle = .rounded
+        editButton.image = EditorSymbol.image("pencil", size: 12)
+        editButton.imagePosition = .imageLeading
+        editButton.contentTintColor = EditorTheme.accent
         editButton.target = self
         editButton.action = #selector(editSelectedCell)
         editButton.setAccessibilityIdentifier("csv-edit-cell")
+        editButton.setAccessibilityLabel(strings.editCell)
         sourceButton.title = strings.showSource
         sourceButton.bezelStyle = .rounded
+        sourceButton.image = EditorSymbol.image("chevron.left.forwardslash.chevron.right", size: 11)
+        sourceButton.imagePosition = .imageLeading
         sourceButton.target = self
         sourceButton.action = #selector(showSelectedSource)
         sourceButton.setAccessibilityIdentifier("csv-show-source")
+        sourceButton.setAccessibilityLabel(strings.showSource)
         let delimiterLabel = NSTextField(labelWithString: strings.delimiterTitle)
-        delimiterLabel.font = .systemFont(ofSize: 11)
+        delimiterLabel.font = .systemFont(ofSize: 12, weight: .medium)
+        delimiterLabel.textColor = EditorTheme.secondary
+        delimiterMenu.setAccessibilityLabel(strings.delimiterTitle)
         delimiterMenu.addItems(withTitles: [strings.commaTitle, strings.tabTitle])
         delimiterMenu.selectItem(at: delimiter == .comma ? 0 : 1)
         delimiterMenu.target = self
@@ -177,26 +214,62 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
         headerToggle.setAccessibilityIdentifier("csv-first-row-header")
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let footer = NSStackView(views: [delimiterLabel, delimiterMenu, headerToggle, spacer, sourceButton, editButton])
-        footer.orientation = .horizontal
-        footer.spacing = 8
-        for child in [scroll, status, footer] {
+        let tools = NSStackView(views: [delimiterLabel, delimiterMenu, headerToggle, spacer, sourceButton, editButton])
+        tools.orientation = .horizontal
+        tools.spacing = 8
+        tools.setCustomSpacing(16, after: delimiterMenu)
+        tools.setVisibilityPriority(.detachOnlyIfNecessary, for: delimiterLabel)
+        tools.setVisibilityPriority(.mustHold, for: headerToggle)
+        tools.setVisibilityPriority(.mustHold, for: delimiterMenu)
+        for button in [sourceButton, editButton] {
+            button.controlSize = .small
+            button.font = .systemFont(ofSize: 12)
+            tools.setVisibilityPriority(.mustHold, for: button)
+        }
+        let footer = NSStackView(views: [status])
+        notice.font = .systemFont(ofSize: 14, weight: .medium)
+        notice.alignment = .center
+        notice.maximumNumberOfLines = 4
+        notice.preferredMaxLayoutWidth = 420
+        notice.setAccessibilityIdentifier("csv-notice")
+        noticeSymbol.setAccessibilityElement(false)
+        goToSource.title = strings.showSource
+        goToSource.bezelStyle = .rounded
+        goToSource.target = self
+        goToSource.action = #selector(showSelectedSource)
+        goToSource.setAccessibilityIdentifier("csv-notice-source")
+        noticeStack.orientation = .vertical
+        noticeStack.alignment = .centerX
+        noticeStack.spacing = 12
+        noticeStack.addArrangedSubview(noticeSymbol)
+        noticeStack.addArrangedSubview(notice)
+        noticeStack.addArrangedSubview(goToSource)
+        noticeStack.isHidden = true
+        for child in [scroll, footer, tools, divider, noticeStack] {
             child.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(child)
         }
         NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: view.topAnchor),
+            tools.topAnchor.constraint(equalTo: view.topAnchor),
+            tools.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 14),
+            tools.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -14),
+            tools.heightAnchor.constraint(equalToConstant: 42),
+            divider.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            divider.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            divider.heightAnchor.constraint(equalToConstant: 1),
+            divider.topAnchor.constraint(equalTo: tools.bottomAnchor),
+            scroll.topAnchor.constraint(equalTo: divider.bottomAnchor),
             scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: status.topAnchor, constant: -6),
-            status.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
-            status.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
-            status.heightAnchor.constraint(equalToConstant: 17),
-            status.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -4),
-            footer.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
-            footer.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8),
-            footer.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -6),
-            footer.heightAnchor.constraint(equalToConstant: 28)
+            scroll.bottomAnchor.constraint(equalTo: footer.topAnchor),
+            footer.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 14),
+            footer.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -14),
+            footer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            footer.heightAnchor.constraint(equalToConstant: 31),
+            noticeStack.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
+            noticeStack.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
+            notice.widthAnchor.constraint(lessThanOrEqualToConstant: 420),
+            notice.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -32)
         ])
         updateButtons()
     }
@@ -224,6 +297,9 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
         errorRange = nil
         errorRevision = nil
         status.stringValue = strings.loading
+        status.toolTip = nil
+        noticeStack.isHidden = true
+        status.isHidden = false
         tableView.reloadData()
         updateButtons()
         setState(.loading)
@@ -273,7 +349,9 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
         switch result {
         case .success(let document):
             parsed = ParsedSnapshot(text: text, revision: revision, document: document)
+            layout.measure(document)
             rebuildColumns(document.maximumColumnCount)
+            fitColumns(force: true)
             tableView.reloadData()
             restoreSelectionAndScroll()
             updateSummary()
@@ -283,6 +361,7 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
             errorRange = Self.position(of: error).map { NSRange(location: $0.utf16Offset, length: 0) }
             errorRevision = revision
             status.stringValue = strings.error(error)
+            presentNotice(warning: true)
             tableView.reloadData()
             setState(.failed)
         }
@@ -295,23 +374,49 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
         stateDidChange?()
     }
 
+    @objc private func viewportChanged(_ note: Notification) { fitColumns(force: false) }
+
+    private func fitColumns(force: Bool) {
+        let width = floor(scrollView.contentSize.width)
+        guard !sizingColumns, width > 0, force || width != availableWidth,
+              !layout.natural.isEmpty, tableView.tableColumns.count == layout.natural.count + 1 else { return }
+        availableWidth = width
+        sizingColumns = true
+        defer { sizingColumns = false }
+        for (column, size) in zip(tableView.tableColumns.dropFirst(), layout.widths(in: width)) {
+            if column.width != size { column.width = size }
+        }
+    }
+
+    func tableViewColumnDidResize(_ notification: Notification) {
+        guard !sizingColumns,
+              let column = notification.userInfo?["NSTableColumn"] as? NSTableColumn,
+              let index = Int(column.identifier.rawValue) else { return }
+        layout.setWidth(column.width, at: index)
+    }
+
     private func rebuildColumns(_ count: Int) {
         if tableView.tableColumns.count == count + 1 {
             updateColumnTitles()
             return
         }
+        sizingColumns = true
+        defer { sizingColumns = false }
         for column in tableView.tableColumns { tableView.removeTableColumn(column) }
         let rowNumber = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("row"))
         rowNumber.title = "#"
-        rowNumber.width = 55
-        rowNumber.minWidth = 40
-        rowNumber.maxWidth = 90
+        rowNumber.width = CSVColumnLayout.gutter
+        rowNumber.minWidth = CSVColumnLayout.gutter
+        rowNumber.maxWidth = CSVColumnLayout.gutter
+        rowNumber.resizingMask = []
+        rowNumber.headerCell.alignment = .center
         tableView.addTableColumn(rowNumber)
         for index in 0..<count {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(String(index)))
             column.title = strings.columnTitle(index + 1)
-            column.width = 190
-            column.minWidth = 75
+            column.minWidth = 64
+            column.width = layout.natural[index]
+            column.resizingMask = [.userResizingMask]
             tableView.addTableColumn(column)
         }
         selectedColumn = min(selectedColumn, max(0, count - 1))
@@ -344,6 +449,7 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
         _ = view
         cancelParsing()
         self.delimiter = delimiter
+        layout = CSVColumnLayout()
         delimiterMenu.selectItem(at: delimiter == .comma ? 0 : 1)
         refresh(immediately: true)
         return true
@@ -393,6 +499,20 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
         else if numberOfRows(in: tableView) == 0 { status.stringValue = strings.headerOnly }
         else { status.stringValue = strings.summary(numberOfRows(in: tableView), document.maximumColumnCount) }
         status.toolTip = status.stringValue
+        if numberOfRows(in: tableView) == 0 { presentNotice(warning: false) }
+        else {
+            noticeStack.isHidden = true
+            status.isHidden = false
+        }
+    }
+
+    private func presentNotice(warning: Bool) {
+        status.isHidden = true
+        notice.stringValue = status.stringValue
+        notice.textColor = warning ? EditorTheme.warning : EditorTheme.secondary
+        noticeSymbol.image = EditorSymbol.image(warning ? "exclamationmark.triangle" : "tablecells", size: 26)
+        noticeSymbol.contentTintColor = warning ? EditorTheme.warning : EditorTheme.accent
+        noticeStack.isHidden = false
     }
 
     private func restoreSelectionAndScroll() {
@@ -407,17 +527,23 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
         }
     }
 
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        StructureRow.make(in: tableView, row: row)
+    }
+
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard let tableColumn, let parsed, let record = sourceRecordIndex(forDisplayRow: row) else { return nil }
-        let identifier = NSUserInterfaceItemIdentifier("csv-value")
-        let cell: NSTableCellView
-        if let reused = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView {
+        let gutter = tableColumn.identifier.rawValue == "row"
+        let identifier = NSUserInterfaceItemIdentifier(gutter ? "csv-gutter" : "csv-value")
+        let cell: CSVValueCell
+        if let reused = tableView.makeView(withIdentifier: identifier, owner: self) as? CSVValueCell {
             cell = reused
         } else {
-            cell = NSTableCellView()
+            cell = CSVValueCell()
             cell.identifier = identifier
             let label = NSTextField(labelWithString: "")
-            label.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+            label.font = gutter ? .monospacedDigitSystemFont(ofSize: 11.5, weight: .medium) : CSVColumnLayout.cellFont
+            label.alignment = gutter ? .center : .natural
             label.lineBreakMode = .byTruncatingTail
             label.maximumNumberOfLines = 1
             label.translatesAutoresizingMaskIntoConstraints = false
@@ -429,22 +555,27 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
                 label.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
             ])
         }
+        cell.active = false
         if let column = Int(tableColumn.identifier.rawValue) {
+            if column == selectedColumn && row == tableView.selectedRow {
+                cell.active = true
+                activeCell = cell
+            }
             if let field = parsed.document.field(row: record, column: column) {
                 let value = field.displayPrefix(scalars: 512)
                 // A virtual table still must not lay out a multi-megabyte field
                 // inside one cell. The editor sheet retains the complete value.
                 cell.textField?.stringValue = Self.singleLinePreview(value)
-                cell.textField?.textColor = .labelColor
+                cell.textField?.textColor = EditorTheme.ink
                 cell.toolTip = String(value.unicodeScalars.prefix(300))
             } else {
                 cell.textField?.stringValue = "—"
-                cell.textField?.textColor = .tertiaryLabelColor
+                cell.textField?.textColor = EditorTheme.subdued
                 cell.toolTip = strings.missing
             }
         } else {
             cell.textField?.stringValue = String(record + 1)
-            cell.textField?.textColor = .secondaryLabelColor
+            cell.textField?.textColor = EditorTheme.secondary
             cell.toolTip = nil
         }
         return cell
@@ -470,19 +601,58 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
         updateButtons()
     }
 
+    @objc private func doubleClickedCell() {
+        guard tableView.clickedRow >= 0, tableView.clickedColumn > 0 else { return }
+        clickedCell()
+        editSelectedCell()
+    }
+
+    @discardableResult
+    func moveColumn(by delta: Int) -> Bool {
+        guard let parsed, tableView.selectedRow >= 0, !hasPendingCellEdit,
+              parsed.document.maximumColumnCount > 0 else { return false }
+        selectedColumn = min(max(0, selectedColumn + delta), parsed.document.maximumColumnCount - 1)
+        tableView.scrollColumnToVisible(selectedColumn + 1)
+        updateButtons()
+        return true
+    }
+
     private func updateButtons() {
+        activeCell?.active = false
+        if let record = sourceRecordIndex(forDisplayRow: tableView.selectedRow) {
+            activeCell = tableView.view(atColumn: selectedColumn + 1, row: tableView.selectedRow,
+                                        makeIfNecessary: false) as? CSVValueCell
+            activeCell?.active = true
+            status.stringValue = strings.selection(record + 1, selectedColumn + 1)
+            status.toolTip = status.stringValue
+        } else if parsed != nil {
+            updateSummary()
+        }
         let hasField = sourceRecordIndex(forDisplayRow: tableView.selectedRow).flatMap {
             parsed?.document.field(row: $0, column: selectedColumn)
         } != nil
+        if !hasField, tableView.selectedRow >= 0, parsed != nil {
+            status.stringValue = strings.missing
+            status.toolTip = status.stringValue
+        }
+        editButton.isHidden = !hasField
+        sourceButton.isHidden = !hasField
         editButton.isEnabled = hasField && !hasPendingCellEdit
-        sourceButton.isEnabled = (hasField || errorRange != nil) && !hasPendingCellEdit
+        sourceButton.isEnabled = hasField && !hasPendingCellEdit
+        goToSource.isEnabled = !hasPendingCellEdit
         delimiterMenu.isEnabled = !hasPendingCellEdit
         headerToggle.isEnabled = !hasPendingCellEdit
     }
 
     @objc private func showSelectedSource() {
-        if let range = errorRange, errorRevision == snapshot().1 {
-            selectSource(range)
+        guard !hasPendingCellEdit else { return }
+        if let errorRevision {
+            guard errorRevision == snapshot().1 else { refresh(immediately: true); return }
+            selectSource(errorRange ?? NSRange(location: 0, length: 0))
+            return
+        }
+        if !noticeStack.isHidden {
+            selectSource(NSRange(location: 0, length: 0))
             return
         }
         guard let edit = prepareEdit(row: tableView.selectedRow, column: selectedColumn),
@@ -540,13 +710,13 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
     }
 
     private func showEditMessage(_ message: String) {
+        editorMessage?.textColor = EditorTheme.warning
         editorMessage?.stringValue = message
         status.stringValue = message
         status.toolTip = message
     }
 
     @objc private func editSelectedCell() {
-        clickedCell()
         guard !hasPendingCellEdit, let parent = view.window,
               let edit = beginCellEdit(row: tableView.selectedRow, column: selectedColumn) else { return }
         let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 340),
@@ -563,7 +733,10 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
         input.isAutomaticDashSubstitutionEnabled = false
         input.isAutomaticTextReplacementEnabled = false
         input.isAutomaticSpellingCorrectionEnabled = false
-        input.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
+        input.font = .monospacedSystemFont(ofSize: 14, weight: .regular)
+        input.backgroundColor = EditorTheme.paper
+        input.insertionPointColor = EditorTheme.accent
+        input.textColor = EditorTheme.ink
         input.textContainerInset = NSSize(width: 10, height: 10)
         input.autoresizingMask = [.width]
         input.minSize = .zero
@@ -576,9 +749,9 @@ final class CSVTableController: NSViewController, NSTableViewDataSource, NSTable
         scroll.documentView = input
         scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder
-        let message = NSTextField(wrappingLabelWithString: "")
+        let message = NSTextField(wrappingLabelWithString: strings.editHint)
         message.font = .systemFont(ofSize: 11)
-        message.textColor = .secondaryLabelColor
+        message.textColor = EditorTheme.secondary
         let cancel = NSButton(title: strings.cancel, target: self, action: #selector(cancelCellEditor))
         cancel.bezelStyle = .rounded
         cancel.keyEquivalent = "\u{1B}"

@@ -14,6 +14,8 @@ enum StructuredViewStrings {
         strings.firstRowHeaderTitle = L10n.text(.csvHeader)
         strings.editCell = L10n.text(.editCell)
         strings.showSource = L10n.text(.csvShowSource)
+        strings.editHint = L10n.text(.csvEditHint)
+        strings.selection = { L10n.format(.csvSelection, $0, $1) }
         strings.apply = L10n.text(.apply)
         strings.cancel = L10n.text(.cancel)
         strings.missing = L10n.text(.csvMissing)

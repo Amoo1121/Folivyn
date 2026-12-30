@@ -121,6 +121,8 @@ public enum L10n {
         case codeUnitCount = "status.units"
         case welcomeHint = "welcome.hint"
         case welcomeOpen = "welcome.open"
+        case csvSelection = "csv.selection"
+        case csvEditHint = "csv.edit_hint"
         case unsaved = "status.unsaved"
         case diskChanged = "status.disk_changed"
         case newDocument = "status.new_document"

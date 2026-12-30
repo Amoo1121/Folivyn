@@ -56,6 +56,8 @@
 "status.units" = "%@（UTF-16）";
 "welcome.hint" = "直接输入，或把文件拖到这里。";
 "welcome.open" = "打开文件…";
+"csv.selection" = "第 %ld 条记录，第 %ld 列";
+"csv.edit_hint" = "回车换行，按 ⌘ 回车应用更改。";
 "status.unsaved" = "未保存";
 "status.disk_changed" = "磁盘文件已变化，请重新加载或另存";
 "status.new_document" = "新文档";

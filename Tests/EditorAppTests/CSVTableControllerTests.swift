@@ -5,6 +5,80 @@ import XCTest
 
 final class CSVTableControllerTests: XCTestCase {
     @MainActor
+    func testResizingAndReparsingKeepAHandAdjustedWidth() async throws {
+        _ = NSApplication.shared
+        var revision: UInt64 = 0
+        let controller = CSVTableController(delimiter: .comma,
+            snapshot: { ("a,b,c\n1,2,3", revision) }, replace: { _, _, _, _ in false }, selectSource: { _ in })
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 980, height: 400),
+                              styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = controller.view
+        defer { controller.cancelParsing(); window.close() }
+        window.layoutIfNeeded()
+        try await settle(controller) { controller.refresh(immediately: true) }
+        let table = controller.tableView
+        XCTAssertEqual(table.tableColumns.count, 4)
+        XCTAssertGreaterThan(table.tableColumns[2].width, 200)
+        table.tableColumns[1].width = 176
+        window.setContentSize(NSSize(width: 600, height: 400))
+        window.layoutIfNeeded()
+        revision += 1
+        try await settle(controller) { controller.refresh(immediately: true) }
+        XCTAssertEqual(table.tableColumns[1].width, 176)
+        let total = table.tableColumns.reduce(CGFloat(0)) { $0 + $1.width }
+        XCTAssertEqual(total, try XCTUnwrap(table.enclosingScrollView).contentSize.width, accuracy: 1)
+    }
+
+    @MainActor
+    func testSizingCapsOutliersSamplesOnlyThePrefixAndRetainsManualWidths() throws {
+        let narrow = Array(repeating: "x,y", count: 32).joined(separator: "\n")
+        let late = narrow + "\nlast," + String(repeating: "W", count: 200)
+        var layout = CSVColumnLayout()
+        layout.measure(try CSVDocument.parse(late, delimiter: .comma))
+        XCTAssertEqual(layout.natural, [92, 92])
+        XCTAssertEqual(layout.widths(in: 600).reduce(CSVColumnLayout.gutter, +), 600)
+        layout.setWidth(111, at: 0)
+        layout.measure(try CSVDocument.parse("a," + String(repeating: "W", count: 20_000), delimiter: .comma))
+        XCTAssertEqual(layout.widths(in: 100), [111, 280])
+        XCTAssertEqual(layout.widths(in: 600), [111, 437])
+        let wide = Array(repeating: "x", count: 256).joined(separator: ",")
+        layout.measure(try CSVDocument.parse(wide, delimiter: .comma))
+        XCTAssertEqual(layout.widths(in: 980).count, 256)
+        XCTAssertGreaterThan(layout.widths(in: 980).reduce(0, +), 980)
+    }
+
+    @MainActor
+    func testKeyboardColumnSelectionTracksHeaderAndPreservesRaggedRecords() async throws {
+        _ = NSApplication.shared
+        let source = "city,code,note\nLisbon,00123,clear\nGalway\n"
+        let controller = CSVTableController(delimiter: .comma, snapshot: { (source, 0) },
+            replace: { _, _, _, _ in false }, selectSource: { _ in })
+        defer { controller.cancelParsing() }
+        try await settle(controller) { controller.refresh(immediately: true) }
+        let table = controller.tableView
+        XCTAssertFalse(controller.moveColumn(by: 1))
+        table.selectRowIndexes([1], byExtendingSelection: false)
+        XCTAssertTrue(controller.moveColumn(by: 1))
+        XCTAssertEqual(controller.selectedColumn, 1)
+        XCTAssertEqual(controller.status.stringValue, "Record 2, column 2")
+        XCTAssertTrue(controller.setFirstRowAsHeader(true))
+        XCTAssertEqual(table.selectedRow, 0)
+        XCTAssertEqual(controller.prepareEdit(row: table.selectedRow, column: controller.selectedColumn)?.value, "00123")
+        table.selectRowIndexes([1], byExtendingSelection: false)
+        XCTAssertTrue(controller.status.stringValue.contains("Missing field"))
+        XCTAssertTrue(controller.moveColumn(by: 10))
+        XCTAssertEqual(controller.selectedColumn, 2)
+        XCTAssertTrue(controller.moveColumn(by: -10))
+        XCTAssertEqual(controller.selectedColumn, 0)
+        XCTAssertEqual(controller.status.stringValue, "Record 3, column 1")
+        XCTAssertNotNil(controller.beginCellEdit(row: 1, column: 0))
+        XCTAssertFalse(controller.moveColumn(by: 1))
+        controller.cancelCellEditor()
+        XCTAssertEqual(controller.parsed?.text, source)
+    }
+
+    @MainActor
     func testHeaderAndDelimiterOnlyChangePresentationAndKeepSourceRanges() async throws {
         _ = NSApplication.shared
         let source = "姓名,编号\r\n中文🦊,00123\n只有名字\n"
