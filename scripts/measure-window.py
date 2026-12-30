@@ -16,6 +16,19 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build" / "WindowChecks"
+DATA = {
+    "csv": ("table-5m.csv", 5 << 20),
+    "json": ("tree-1m.json", 1 << 20),
+    "log": ("log-100m.log", 100 << 20),
+}
+
+
+def checksum(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def build():
@@ -61,10 +74,12 @@ def measure(mode, executable, folder):
     command = ["/usr/bin/sandbox-exec", "-p", "(version 1) (allow default) (deny network*)",
                executable, "-AppleLanguages", "(en)"]
     env["FOLIVYN_CHECK_ORIGIN"] = str(time.clock_gettime_ns(time.CLOCK_UPTIME_RAW))
-    result = subprocess.run(command, env=env, text=True, check=True,
-                            stdout=subprocess.PIPE, timeout=300 if mode == "keys" else 25)
+    timeout = 300 if mode == "keys" else (60 if mode in DATA else 25)
+    result = subprocess.run(command, env=env, text=True, check=True, stdout=subprocess.PIPE, timeout=timeout)
     records = [line.split() for line in result.stdout.splitlines() if line.startswith("MEASURE ")]
-    if len(records) != (1 if mode == "cold" else 30) or any(r[1] != mode for r in records):
+    if len(records) != (1 if mode == "cold" else 30) or any(
+            len(r) != 4 or r[1] != mode or int(r[2]) != i or int(r[3]) <= 0
+            for i, r in enumerate(records, 1)):
         raise RuntimeError("Incomplete window measurement")
     return [int(row[3]) / 1e6 for row in records]
 
@@ -72,21 +87,27 @@ def measure(mode, executable, folder):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("fixtures", type=Path)
-    parser.add_argument("--mode", choices=["cold", "warm", "edits", "keys", "suite"], default="suite")
+    parser.add_argument("--mode", choices=["cold", "warm", "edits", "keys", "suite", "data", *DATA], default="suite")
     args = parser.parse_args()
     executable = build()
     modes = ["cold", "warm", "edits"] if args.mode == "suite" else [args.mode]
+    if args.mode == "data":
+        modes = list(DATA)
     with tempfile.TemporaryDirectory(dir=BUILD) as scratch:
         folder = Path(scratch)
         report = {"sha256": {}, "trials": {}, "date": datetime.now(timezone.utc).isoformat()}
-        for name, size in [("source-1048576.py", 1 << 20), ("ordinary-10m.py", 10 << 20)]:
+        files = [DATA[m] for m in modes if m in DATA]
+        for name, size in files or [("source-1048576.py", 1 << 20), ("ordinary-10m.py", 10 << 20)]:
             source = args.fixtures / name
             if not source.is_file() or source.stat().st_size != size:
                 raise ValueError("Unexpected benchmark fixture")
             shutil.copyfile(source, folder / name)
-            report["sha256"][name] = hashlib.sha256((folder / name).read_bytes()).hexdigest()
-        for index in range(30):
-            shutil.copyfile(folder / "source-1048576.py", folder / f"sample-{index}.py")
+            report["sha256"][name] = checksum(folder / name)
+        if "warm" in modes:
+            for index in range(30):
+                shutil.copyfile(folder / "source-1048576.py", folder / f"sample-{index}.py")
+        for name, _ in files:
+            shutil.copyfile(folder / name, folder / ("other-" + name))
         for mode in modes:
             if mode == "keys":
                 print("In WindowChecks, type 30 printable keys individually. Wait between each key.", flush=True)

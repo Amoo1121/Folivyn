@@ -34,6 +34,9 @@ final class StructureRow: NSTableRowView {
     override func drawBackground(in dirtyRect: NSRect) {
         (striped ? EditorTheme.stripe : EditorTheme.paper).setFill()
         bounds.fill()
+        #if FOLIVYN_WINDOW_CHECKS
+        WindowChecks.active?.didDrawData(self, in: dirtyRect)
+        #endif
     }
 
     override func drawSelection(in dirtyRect: NSRect) {

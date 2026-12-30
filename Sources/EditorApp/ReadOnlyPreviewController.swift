@@ -323,6 +323,13 @@ final class ReadOnlyPreviewController: NSViewController {
 /// dropped file paths, or the host document's undo manager.
 @MainActor
 private final class ReadOnlyPreviewTextView: NSTextView {
+    #if FOLIVYN_WINDOW_CHECKS
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        WindowChecks.active?.didDrawData(self, in: dirtyRect)
+    }
+    #endif
+
     override var undoManager: UndoManager? { nil }
     override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [] }
     override var acceptableDragTypes: [NSPasteboard.PasteboardType] { [] }

@@ -8,7 +8,18 @@ import Darwin
 final class WindowChecks {
     static var active: WindowChecks?
 
-    private enum Mode: String { case cold, warm, edits, keys }
+    private enum Mode: String {
+        case cold, warm, edits, keys, csv, json, log
+
+        var dataFile: String? {
+            switch self {
+            case .csv: "table-5m.csv"
+            case .json: "tree-1m.json"
+            case .log: "log-100m.log"
+            default: nil
+            }
+        }
+    }
     private let mode: Mode
     private let directory: URL
     private let opening: DocumentOpenQueue
@@ -18,6 +29,7 @@ final class WindowChecks {
     private var samples = 0
     private var expected: URL?
     private var ready = false
+    private var finishingDraw = false
     private var now: UInt64 { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }
 
     static func start(opening: DocumentOpenQueue, documents: DocumentTabs) {
@@ -33,6 +45,8 @@ final class WindowChecks {
         case .cold: check.open("source-1048576.py", since: origin)
         case .warm: check.open("source-1048576.py")
         case .edits, .keys: check.open("ordinary-10m.py")
+        case .csv, .json, .log:
+            if let file = mode.dataFile { check.open(file) }
         }
     }
 
@@ -62,11 +76,61 @@ final class WindowChecks {
     }
 
     func didDraw(_ view: NSTextView, in rect: NSRect) {
+        guard mode.dataFile == nil else { return }
         let end = now
         guard let start = started, let session = documents.current, session.textView === view,
               session.documentURL == expected, view.isEditable, view.window?.firstResponder === view,
               view.window?.isVisible == true, view.visibleRect.intersects(rect),
               session.revision != priorRevision else { return }
+        finish(session, start: start, end: end)
+    }
+
+    /// Only a draw from the populated projection can start this check.
+    /// Sample after the current display pass so row labels have drawn too.
+    func didDrawData(_ view: NSView, in rect: NSRect) {
+        guard mode.dataFile != nil, !finishingDraw, let start = started,
+              let session = documents.current, session.documentURL == expected,
+              let presentation = session.presentation,
+              let window = view.window, window.isVisible, view.visibleRect.intersects(rect),
+              window.firstResponder === presentation.preferredResponder,
+              view.isDescendant(of: presentation.view) else { return }
+        let table: NSTableView?
+        switch mode {
+        case .csv:
+            guard let csv = presentation.csv, csv.parsed?.document.records.count == 40_960,
+                  view.isDescendant(of: csv.tableView) else { return }
+            table = csv.tableView
+        case .json:
+            guard let json = presentation.json, json.structure?.nodeCount == 65_537,
+                  view.isDescendant(of: json.outlineView) else { return }
+            table = json.outlineView
+        case .log:
+            guard let preview = presentation.preview, preview.textView === view,
+                  preview.state == .ready, preview.preview?.truncated == true,
+                  preview.displayedByteCount == 200_000 else { return }
+            table = nil
+        default: return
+        }
+        finishingDraw = true
+        DispatchQueue.main.async { [self] in
+            let end = now
+            finishingDraw = false
+            guard window.isVisible, window.firstResponder === presentation.preferredResponder,
+                  documents.current === session, started == start else { return }
+            if let table {
+                let rows = table.rows(in: table.visibleRect)
+                guard rows.length > 0, rows.location == 0,
+                      table.view(atColumn: 1, row: 0, makeIfNecessary: false) != nil,
+                      table.view(atColumn: 1, row: rows.length - 1, makeIfNecessary: false) != nil else {
+                    NSLog("Expected populated rows in the visible table")
+                    exit(EXIT_FAILURE)
+                }
+            }
+            finish(session, start: start, end: end)
+        }
+    }
+
+    private func finish(_ session: EditorSession, start: UInt64, end: UInt64) {
         started = nil
         guard end > start else { exit(EXIT_FAILURE) }
         if mode == .cold || ready {
@@ -89,7 +153,13 @@ final class WindowChecks {
             case .edits:
                 priorRevision = session.revision
                 started = now
-                view.insertText(samples.isMultiple(of: 2) ? "b" : "a", replacementRange: NSRange(location: 0, length: 1))
+                session.textView.insertText(samples.isMultiple(of: 2) ? "b" : "a",
+                                            replacementRange: NSRange(location: 0, length: 1))
+            case .csv, .json, .log:
+                // Alternate paths so every open builds a fresh model, without
+                // copying a 100 MiB fixture thirty times.
+                if let prior = documents.sessions.first, prior !== session { documents.remove(prior) }
+                if let file = mode.dataFile { open(samples.isMultiple(of: 2) ? "other-" + file : file) }
             case .keys:
                 if samples == 0 {
                     print("READY")
