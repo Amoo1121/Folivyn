@@ -12,16 +12,20 @@ final class EditorWindowContent: NSView {
     let viewMode = NSSegmentedControl()
     let openingIndicator = NSProgressIndicator()
 
-    init(tabs: NSTabView, target: EditorApplication) {
+    let strip: DocumentTabStrip
+
+    init(documents: DocumentTabs, target: EditorApplication) {
+        let tabs = documents.view
+        strip = DocumentTabStrip(documents: documents, target: target)
+        strip.onClose = { [weak target] id in target?.closeTab(id: id) }
         let open = NSButton(title: L10n.text(.open), target: target, action: #selector(EditorApplication.openDocument))
-        let new = NSButton(title: L10n.text(.new), target: target, action: #selector(EditorApplication.newDocument))
         saveButton = NSButton(title: L10n.text(.save), target: target, action: #selector(EditorApplication.saveDocument))
         reloadButton = NSButton(title: L10n.text(.reload), target: target, action: #selector(EditorApplication.reloadDocument))
         super.init(frame: .zero)
         let toolbar = NSStackView()
         toolbar.orientation = .horizontal
         toolbar.spacing = 8
-        for button in [open, new, saveButton, reloadButton] {
+        for button in [open, saveButton, reloadButton] {
             button.bezelStyle = .rounded
             toolbar.addArrangedSubview(button)
         }
@@ -36,12 +40,12 @@ final class EditorWindowContent: NSView {
         openingIndicator.controlSize = .small
         openingIndicator.isDisplayedWhenStopped = false
         toolbar.addArrangedSubview(openingIndicator)
-        tabs.tabViewType = .topTabsBezelBorder
+        tabs.tabViewType = .noTabsNoBorder
         tabs.allowsTruncatedLabels = true
         status.font = .systemFont(ofSize: 11)
         status.textColor = .secondaryLabelColor
         status.lineBreakMode = .byTruncatingMiddle
-        for view in [toolbar, tabs, status] {
+        for view in [toolbar, strip, tabs, status] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -50,9 +54,13 @@ final class EditorWindowContent: NSView {
             toolbar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
             toolbar.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -14),
             toolbar.heightAnchor.constraint(equalToConstant: 30),
-            tabs.topAnchor.constraint(equalTo: toolbar.bottomAnchor, constant: 8),
-            tabs.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            tabs.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            strip.topAnchor.constraint(equalTo: toolbar.bottomAnchor, constant: 8),
+            strip.leadingAnchor.constraint(equalTo: leadingAnchor),
+            strip.trailingAnchor.constraint(equalTo: trailingAnchor),
+            strip.heightAnchor.constraint(equalToConstant: 40),
+            tabs.topAnchor.constraint(equalTo: strip.bottomAnchor),
+            tabs.leadingAnchor.constraint(equalTo: leadingAnchor),
+            tabs.trailingAnchor.constraint(equalTo: trailingAnchor),
             tabs.bottomAnchor.constraint(equalTo: status.topAnchor, constant: -7),
             status.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
             status.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
@@ -80,6 +88,7 @@ final class EditorWindowContent: NSView {
     func refresh(_ session: EditorSession, in documents: DocumentTabs, recoveryUnavailable: Bool) {
         let dirty = session.dirty
         documents.update(session, dirty: dirty)
+        strip.update()
         guard let current = documents.current, let window else { return }
         // A new same-name tab can change the title of the focused document.
         let title = L10n.format(.windowTitle, documents.title(for: current), L10n.appName)

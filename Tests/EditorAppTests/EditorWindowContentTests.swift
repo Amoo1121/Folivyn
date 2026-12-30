@@ -12,7 +12,7 @@ final class EditorWindowContentTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         let target = EditorApplication()
         let documents = DocumentTabs()
-        let content = EditorWindowContent(tabs: documents.view, target: target)
+        let content = EditorWindowContent(documents: documents, target: target)
         let window = FolivynWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 380),
                                    styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -23,6 +23,52 @@ final class EditorWindowContentTests: XCTestCase {
             try? FileManager.default.removeItem(at: folder)
         }
         try withExtendedLifetime(target) { try body(window, documents, content, folder) }
+    }
+
+    @MainActor
+    func testOverflowRevealsTheChosenFileAndPreservesTheExistingSource() async throws {
+        try withWindow { window, tabs, content, folder in
+            var ids = [UUID]()
+            for index in 1...12 {
+                let file = try DocumentFile.save("let x = \(index)", to: folder.appendingPathComponent("Test-\(index).swift"),
+                                                 encoding: .utf8)
+                let session = EditorSession(file: file)
+                tabs.add(session)
+                ids.append(session.id)
+                content.refresh(session, in: tabs, recoveryUnavailable: false)
+            }
+            content.layoutSubtreeIfNeeded()
+            XCTAssertEqual(content.strip.tabCount, 12)
+            XCTAssertTrue(content.strip.overflows)
+            XCTAssertEqual(content.strip.selected, ids.last)
+            XCTAssertTrue(content.strip.visibleTabs.contains(ids[11]))
+            let first = tabs.sessions[0]
+            tabs.canNavigate = { false }
+            tabs.focus(first.id)
+            XCTAssertEqual(tabs.current?.id, ids.last)
+            tabs.canNavigate = { true }
+            tabs.focus(first.id)
+            first.textView.insertText("x", replacementRange: NSRange(location: 0, length: 0))
+            content.refresh(first, in: tabs, recoveryUnavailable: false)
+            content.layoutSubtreeIfNeeded()
+            XCTAssertTrue(content.strip.visibleTabs.contains(first.id))
+            XCTAssertTrue(tabs.tabs[0].dirty)
+            XCTAssertTrue(window.isDocumentEdited)
+            tabs.focus(ids[7])
+            content.refresh(tabs.sessions[7], in: tabs, recoveryUnavailable: false)
+            content.layoutSubtreeIfNeeded()
+            XCTAssertTrue(content.strip.visibleTabs.contains(ids[7]))
+            XCTAssertFalse(window.isDocumentEdited)
+            for removed in tabs.sessions.dropFirst() { tabs.remove(removed) }
+            tabs.focus(ids[7])
+            content.refresh(first, in: tabs, recoveryUnavailable: false)
+            content.layoutSubtreeIfNeeded()
+            XCTAssertEqual(content.strip.visibleTabs, [first.id])
+            XCTAssertEqual(content.strip.selected, first.id)
+            XCTAssertFalse(content.strip.overflows)
+            XCTAssertEqual(first.textView.string, "xlet x = 1")
+            XCTAssertTrue(first.undoStack.canUndo)
+        }
     }
 
     @MainActor

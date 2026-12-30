@@ -10,6 +10,23 @@ final class DocumentTabs: NSObject, NSMenuItemValidation {
     private(set) var sessions: [EditorSession] = []
     var current: EditorSession? { sessions.first { $0.item === view.selectedTabViewItem } }
     var canNavigate: () -> Bool = { true }
+    private(set) var version: UInt64 = 0
+
+    struct Tab: Equatable {
+        let id: UUID
+        let title: String
+        let url: URL?
+        let readOnly: Bool
+        let dirty: Bool
+    }
+
+    var tabs: [Tab] {
+        sessions.compactMap { session in
+            guard let row = rows[session.id] else { return nil }
+            return Tab(id: session.id, title: row.title, url: session.formatURL,
+                       readOnly: session.isReadOnly, dirty: row.dirty)
+        }
+    }
 
     private struct Row {
         let name: String
@@ -64,6 +81,7 @@ final class DocumentTabs: NSObject, NSMenuItemValidation {
             rows[session.id]?.dirty = dirty
             rebuild()
         } else if row.dirty != dirty {
+            version &+= 1
             rows[session.id]?.dirty = dirty
             let label = row.title + (dirty ? " •" : "")
             row.item.title = label
@@ -76,6 +94,7 @@ final class DocumentTabs: NSObject, NSMenuItemValidation {
     }
 
     private func rebuild() {
+        version &+= 1
         for row in rows.values { menu.removeItem(row.item) }
         let previous = rows
         rows.removeAll(keepingCapacity: true)
@@ -107,6 +126,15 @@ final class DocumentTabs: NSObject, NSMenuItemValidation {
         guard validateMenuItem(item), let id = item.representedObject as? UUID,
               let session = sessions.first(where: { $0.id == id }) else { return }
         view.selectTabViewItem(session.item)
+    }
+
+    func focus(_ id: UUID) {
+        guard canNavigate(), let session = sessions.first(where: { $0.id == id }) else { return }
+        if session === current {
+            view.window?.makeFirstResponder(session.presentation?.preferredResponder)
+        } else {
+            view.selectTabViewItem(session.item)
+        }
     }
 
     @objc func cycle(_ item: NSMenuItem) {

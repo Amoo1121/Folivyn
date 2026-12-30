@@ -79,7 +79,7 @@ final class EditorPerformanceChecks: XCTestCase {
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer { window.close() }
-        let content = EditorWindowContent(tabs: documents.view, target: app)
+        let content = EditorWindowContent(documents: documents, target: app)
         window.contentView = content
         for (name, size, encoding) in [("1m", 1_024 * 1_024, TextFileEncoding.utf8),
                                        ("10m", DocumentFile.maximumReadBytes, .utf8),

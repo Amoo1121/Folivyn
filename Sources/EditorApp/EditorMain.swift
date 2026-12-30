@@ -162,7 +162,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         addAction(L10n.text(.exportCopy), #selector(exportCopy), "", to: file)
         addAction(L10n.text(.reloadFromDisk), #selector(reloadDocument), "r", to: file)
         file.addItem(.separator())
-        addAction(L10n.text(.closeTab), #selector(closeTab), "w", to: file)
+        addAction(L10n.text(.closeTab), #selector(closeSelectedTab), "w", to: file)
         addMenu(L10n.text(.fileMenu), menu: file, to: bar)
 
         let edit = NSMenu(title: L10n.text(.editMenu))
@@ -304,7 +304,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         window.isReleasedWhenClosed = false
         window.center()
         tabs.delegate = self
-        content = EditorWindowContent(tabs: tabs, target: self)
+        content = EditorWindowContent(documents: documents, target: self)
         window.contentView = content
     }
 
@@ -749,9 +749,13 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         return true
     }
 
-    @objc private func closeTab() {
+    @objc private func closeSelectedTab() {
+        if let session = current { closeTab(id: session.id) }
+    }
+
+    func closeTab(id: UUID) {
         guard window.attachedSheet == nil, !quitAfterSave, !terminationPending else { return }
-        guard let session = current else { return }
+        guard documents.canNavigate(), let session = sessions.first(where: { $0.id == id }) else { return }
         if sessions.count == 1 { window.performClose(nil); return }
         if let pending = session.saveRequest {
             guard closingAfterSave.insert(session.id).inserted else { return }
@@ -759,7 +763,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
                 guard let self else { return }
                 let finished = await pending.finish()
                 closingAfterSave.remove(session.id)
-                if finished, current === session, NSApp.modalWindow == nil { closeTab() }
+                if finished, NSApp.modalWindow == nil { closeTab(id: id) }
             }
             return
         }

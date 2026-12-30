@@ -104,6 +104,8 @@ public enum L10n {
         case mixedLineEndings = "status.mixed_line_endings"
         case lineIndexUnavailable = "status.line_index_unavailable"
         case tabsMenu = "menu.tabs"
+        case closeNamedTab = "action.close_named_tab"
+        case allTabs = "action.all_tabs"
         case previousTab = "action.previous_tab"
         case nextTab = "action.next_tab"
         case largeText = "status.large_text"

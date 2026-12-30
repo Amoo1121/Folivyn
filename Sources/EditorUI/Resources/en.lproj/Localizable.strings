@@ -40,6 +40,8 @@
 "action.find_previous" = "Find Previous";
 "action.use_selection_for_find" = "Use Selection for Find";
 "menu.tabs" = "Tabs";
+"action.close_named_tab" = "Close %@";
+"action.all_tabs" = "Show All Tabs";
 "action.previous_tab" = "Previous Tab";
 "action.next_tab" = "Next Tab";
 "status.large_text" = "Large text: plain text mode";
