@@ -14,8 +14,7 @@ status, plus localized suggested names for unsaved files.
 and partial preview views in both languages with networking denied.
 The Quick Look controller also switched between a 320-point light view
 and a 560-point dark view without a change to system settings. The title,
-partial warning and footer fit in both languages. The eight editor images in the
-[English](../README.md) and
+partial warning and footer fit in both languages. The eight images in the [English](../README.md) and
 [Simplified Chinese](../README.zh-CN.md) guides matched that output
 byte for byte.
 
@@ -26,6 +25,15 @@ at 980 points in light mode with `UTF-8` and at 600 points in dark mode
 with `纯文本`. Matching the letters separates layout errors from differences
 between Chinese and Latin glyphs. The installed Chinese window also
 showed the line, column, LF, UTF-8 and Python controls together.
+
+`EditorThemeTests` checks foreground contrast against source, status
+and selected-row backgrounds. On this Mac requesting a high-contrast
+appearance by name resolved to the ordinary colors. A test appearance
+now supplies the high-contrast matches to the same dynamic providers.
+The tests verify at least 4.5 to 1 across the checked text pairs and
+a contrast increase for ink, secondary text and separator rules against
+the page. Testing the system's Increase Contrast switch on a live desktop
+remains separate.
 
 Run `./scripts/verify-local.sh` with Xcode to exercise both language
 preferences in separate network-denied Release processes. The tests

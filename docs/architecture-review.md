@@ -5,13 +5,13 @@ the places where file safety, responsiveness or testing suffer.** Revisit
 the editor engine if measured typing, layout or input correctness still
 fails on ordinary documents after those changes.
 
-## December results through `836c67d`
+## December results through `eca7910`
 
 The December review retained the native engine. Open, Reload and Finder
 preview now share bounded reads. Each tab has a single editable source.
 The package still has zero external dependencies. The [verified local
 build](native-validation.md) takes 2.19 MiB including Quick Look. Four
-test runs passed with 467 cases each, including two network-denied
+test runs passed with 468 cases each, including two network-denied
 Release runs.
 
 | Responsibility | Code | Evidence |

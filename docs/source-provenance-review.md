@@ -1,5 +1,24 @@
 # Source provenance review
 
+## Updated editor and mark, 2026-12-30
+
+At `eca7910` the history had 167 commits and no merges. There were
+no submodules. The 189 tracked files included 72 Swift files under
+`Sources` and `Extensions`
+(13,000 lines including conditional diagnostics), and 64 Swift test
+files (13,685 lines). The nine PNGs in `docs/images` were the only
+tracked binaries. Two local render runs reproduced the published
+icon, source, CSV, JSON and welcome images byte for byte.
+
+The review covered the 57 changed source, test and script files since
+`1c9234b`, imports, notices, URL references, application resources and
+package metadata. The shared mark uses Core Graphics. No external
+implementation or artwork input was identified in these changes.
+SwiftPM listed no external dependency or artifact. The manifest and
+MIT license were unchanged. [Package checks](native-validation.md)
+include the license copy and system-library links in both executables.
+These checks cannot rule out similarity to unrelated code or trademarks.
+
 ## Editor and artwork review, 2026-12-30
 
 At `cff0814` the repository contained 176 tracked files and 134 commits
@@ -113,12 +132,14 @@ third-party application implementation code.
 
 ## December 2026 application artwork
 
-The folded F in the application icon is drawn in `scripts/DrawIcon.swift`.
-That file defines its outlines, colors, shading and sizes. The build runs it
-locally and packages the ten raster representations using macOS `iconutil`.
-It does not read another app's artwork, use fonts, embed system symbols in
-the mark, or download assets. The editor requests its ordinary control icons
-from AppKit by name at runtime. These remain platform resources.
+`Sources/EditorApp/FolivynMark.swift` draws a geometric F and a baseline
+cursor from four pixel-aligned rectangles. The toolbar and welcome
+page use that code with dynamic ink and accent colors. The build script
+`scripts/draw-icon.sh` compiles the same shapes with `scripts/DrawIcon.swift`
+to place the graphite mark and indigo cursor on a porcelain tile.
+The build uses macOS `iconutil` to package ten local representations.
+The mark uses no external file, font or system symbol. The app requests
+standard control icons from AppKit by name at runtime.
 
 The generated icon was checked at small and large sizes and extracted back
 from the application bundle. This describes the implementation and inputs,

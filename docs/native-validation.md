@@ -2,17 +2,17 @@
 
 ## Local build and tests, 2026-12-30
 
-Code revision `836c67d`. Apple M4, macOS 26.5.1, Xcode 26.6, Apple Swift
-6.3.3. Reproduce with `./scripts/verify-local.sh` after closing the generated
+Suite revision `eca7910`, application sources `836c67d`. Apple M4,
+macOS 26.5.1, Xcode 26.6, Apple Swift 6.3.3. Reproduce with `./scripts/verify-local.sh` after closing the generated
 app. All four processes completed the same XCTest suite with zero failures
 and no skipped tests. Opt-in timing diagnostics are run separately.
 
 | Process | XCTest cases | Elapsed suite time |
 | --- | ---: | ---: |
-| Debug | 467 | 39.6 s |
-| Release | 467 | 36.2 s |
-| Release, network denied, English | 467 | 36.3 s |
-| Release, network denied, Simplified Chinese | 467 | 36.6 s |
+| Debug | 468 | 40.6 s |
+| Release | 468 | 37.1 s |
+| Release, network denied, English | 468 | 36.5 s |
+| Release, network denied, Simplified Chinese | 468 | 37.6 s |
 
 The two sandboxed processes selected the requested interface language and
 ran the six preview-controller tests as part of the suite. The controller

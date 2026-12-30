@@ -2,7 +2,7 @@
 
 ## 2026 年 12 月 30 日验证进度
 
-[当前实现与验证范围](implementation-status.md)按功能链接自动测试和真实窗口验收。[本地检查记录](native-validation.md)包含 Debug、Release、英文禁网、简体中文禁网四轮结果及应用包体积。每轮 467 项测试全部通过，含 Quick Look 的应用包为 2.19 MiB。可运行 `./scripts/verify-local.sh` 复核这部分检查。
+[当前实现与验证范围](implementation-status.md)按功能链接自动测试和真实窗口验收。[本地检查记录](native-validation.md)包含 Debug、Release、英文禁网、简体中文禁网四轮结果及应用包体积。每轮 468 项测试全部通过，含 Quick Look 的应用包为 2.19 MiB。可运行 `./scripts/verify-local.sh` 复核这部分检查。
 
 [Finder 实测](quick-look-validation.md)与独立的离线控制器测试分别记录。Finder 按空格能看到 Python 和 JSON 源码，本机 CSV 由系统提供表格预览，双击则在 Folivyn 中打开。[资源测量](resource-validation.md)覆盖空闲采样、文件打开、离屏绘制和实际写回。已补测新进程启动、已启动时打开文件、原生按键事件到文本视图绘制，以及 [VoiceOver 基础朗读和焦点](input-boundaries-validation.md)。
 
