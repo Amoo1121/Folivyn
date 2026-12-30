@@ -3,13 +3,51 @@ import EditorUI
 import XCTest
 @testable import EditorApp
 
+/// AppKit uses the high-contrast names for matching. Supply the match to
+/// the real dynamic colors without changing system settings.
+private final class PaletteAppearance: NSAppearance {
+    private let match: NSAppearance.Name
+
+    init(_ match: NSAppearance.Name) {
+        self.match = match
+        super.init()
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func bestMatch(from appearances: [NSAppearance.Name]) -> NSAppearance.Name? {
+        appearances.contains(match) ? match : super.bestMatch(from: appearances)
+    }
+}
+
 final class EditorThemeTests: XCTestCase {
     @MainActor
-    func testSourceTextRemainsLegibleAcrossNativeAppearances() throws {
+    func testHigherContrastStrengthensTextAndRulesInBothPalettes() {
+        _ = NSApplication.shared
+        func resolved(_ name: NSAppearance.Name, _ foreground: NSColor) -> Double {
+            var ratio = 0.0
+            PaletteAppearance(name).performAsCurrentDrawingAppearance {
+                ratio = contrast(foreground, EditorTheme.paper)
+            }
+            return ratio
+        }
+        let pairs: [(NSAppearance.Name, NSAppearance.Name)] = [
+            (.aqua, .accessibilityHighContrastAqua), (.darkAqua, .accessibilityHighContrastDarkAqua)
+        ]
+        for (base, increased) in pairs {
+            for color in [EditorTheme.ink, EditorTheme.secondary, EditorTheme.rule] {
+                XCTAssertGreaterThan(resolved(increased, color), resolved(base, color), increased.rawValue)
+            }
+        }
+    }
+
+    @MainActor
+    func testSourceTextRemainsLegibleAcrossPalettes() throws {
         _ = NSApplication.shared
         for name in [NSAppearance.Name.aqua, .darkAqua, .accessibilityHighContrastAqua,
                      .accessibilityHighContrastDarkAqua] {
-            let appearance = try XCTUnwrap(NSAppearance(named: name))
+            let high = name == .accessibilityHighContrastAqua || name == .accessibilityHighContrastDarkAqua
+            let appearance = high ? PaletteAppearance(name) : try XCTUnwrap(NSAppearance(named: name))
             appearance.performAsCurrentDrawingAppearance {
                 let foregrounds = [EditorTheme.ink, EditorTheme.comment, EditorTheme.keyword, EditorTheme.key,
                     EditorTheme.variable, EditorTheme.number, EditorTheme.string, EditorTheme.accent]
@@ -37,6 +75,12 @@ final class EditorThemeTests: XCTestCase {
 
     @MainActor
     private func checkContrast(_ foreground: NSColor, _ background: NSColor, in name: NSAppearance.Name) {
+        XCTAssertGreaterThanOrEqual(contrast(foreground, background), 4.5,
+                                    "Contrast in \(name) for \(foreground) on \(background)")
+    }
+
+    @MainActor
+    private func contrast(_ foreground: NSColor, _ background: NSColor) -> Double {
         func luminance(_ color: NSColor) -> Double {
             guard let rgb = color.usingColorSpace(.sRGB) else { XCTFail("Missing sRGB"); return 0 }
             func linear(_ x: Double) -> Double {
@@ -46,8 +90,7 @@ final class EditorThemeTests: XCTestCase {
                 + 0.0722 * linear(rgb.blueComponent)
         }
         let f = luminance(foreground), b = luminance(background)
-        let ratio = (max(f, b) + 0.05) / (min(f, b) + 0.05)
-        XCTAssertGreaterThanOrEqual(ratio, 4.5, "Contrast in \(name) for \(foreground) on \(background)")
+        return (max(f, b) + 0.05) / (min(f, b) + 0.05)
     }
 
     @MainActor
