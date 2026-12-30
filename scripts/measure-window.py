@@ -28,7 +28,7 @@ def build():
     binaries = Path(subprocess.check_output(command + ["--show-bin-path"], cwd=ROOT, text=True).strip())
     app = BUILD / "WindowChecks.app"
     info = plistlib.loads((ROOT / "Resources/Info.plist").read_bytes())
-    for key in ["CFBundleDocumentTypes", "UTImportedTypeDeclarations", "CFBundleIconFile"]:
+    for key in ["CFBundleDocumentTypes", "UTImportedTypeDeclarations"]:
         info.pop(key, None)
     info.update(CFBundleIdentifier="io.github.amoo1121.Folivyn.WindowChecks",
                 CFBundleName="WindowChecks", CFBundleDisplayName="WindowChecks")
@@ -39,6 +39,13 @@ def build():
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
     executable = contents / "MacOS/Folivyn"
     shutil.copy2(binaries / "Folivyn", executable)
+    # The title bar and launch hint should load the same art as the release.
+    (contents / "Resources").mkdir()
+    with tempfile.TemporaryDirectory(dir=BUILD) as scratch:
+        icons = Path(scratch) / "Folivyn.iconset"
+        subprocess.run(["xcrun", "swift", ROOT / "scripts/DrawIcon.swift", icons], check=True)
+        subprocess.run(["iconutil", "-c", "icns", icons, "-o",
+                        contents / "Resources" / info["CFBundleIconFile"]], check=True)
     for module in ("EditorCore", "EditorUI"):
         bundle = "Folivyn_" + module + ".bundle"
         shutil.copytree(binaries / bundle, contents / "Resources" / bundle)
