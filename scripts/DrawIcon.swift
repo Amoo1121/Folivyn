@@ -46,8 +46,8 @@ private enum AppIcon {
         canvas.setLineWidth(max(4, 1 / scale))
         canvas.setStrokeColor(color(0x292B35, 0.18))
         canvas.strokePath()
-        FolivynMark.draw(in: canvas, rect: CGRect(origin: CGPoint(x: 312, y: 256), size: FolivynMark.size),
-                         ink: color(0x232529), accent: color(0x5069AE))
+        FolivynMark.draw(in: canvas, rect: CGRect(origin: CGPoint(x: 266, y: 260), size: FolivynMark.size),
+                         ink: color(0x232529), accent: color(0x4C65AB))
         return canvas.makeImage()!
     }
 }
