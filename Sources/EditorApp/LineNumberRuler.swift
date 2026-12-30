@@ -21,7 +21,7 @@ final class LineNumberRuler: NSRulerView {
     private weak var sourceTextView: NSTextView?
     private let currentRevision: () -> UInt64
     private let builder: Builder
-    private var nextIndex: TextLineIndex?
+    private var pendingEdit: (prefix: Int, suffix: Int, length: Int)?
     private var pendingStorageChanges = false
     private var indexTask: Task<Void, Never>?
     private var generation: UInt64 = 0
@@ -75,16 +75,30 @@ final class LineNumberRuler: NSRulerView {
     @objc private func storageEdited(_ note: Notification) {
         guard let storage = note.object as? NSTextStorage, storage.editedMask.contains(.editedCharacters),
               storage === sourceTextView?.textStorage else { return }
-        let firstChange = !pendingStorageChanges
+        let previous = pendingEdit
+        let canExtend = !pendingStorageChanges || previous != nil
         pendingStorageChanges = true
-        nextIndex = nil
+        pendingEdit = nil
         let range = storage.editedRange
-        guard firstChange, let index = currentIndex, displayedRevision == currentRevision(),
+        guard canExtend, let index = currentIndex, displayedRevision == currentRevision(),
               range.location >= 0, range.location <= storage.length, range.length >= 0,
-              range.length <= min(1_024, storage.length - range.location),
-              index.utf16Count + storage.changeInLength == storage.length else { return }
-        let replaced = NSRange(location: range.location, length: range.length - storage.changeInLength)
-        nextIndex = index.editingLine(in: replaced, replacement: storage.mutableString.substring(with: range))
+              range.length <= storage.length - range.location,
+              (previous?.length ?? index.utf16Count) + storage.changeInLength == storage.length else { return }
+        // Each notification describes the post-edit string. Keep the unchanged
+        // prefix and suffix common to the whole transaction, even for undo
+        // groups that edit earlier offsets after later ones. Shift lines once.
+        let prefix = min(previous?.prefix ?? storage.length, range.location)
+        let suffix = min(previous?.suffix ?? storage.length, storage.length - NSMaxRange(range))
+        guard storage.length - prefix - suffix <= 1_024,
+              (0...2_048).contains(index.utf16Count - prefix - suffix) else { return }
+        pendingEdit = (prefix, suffix, storage.length)
+    }
+
+    private func applyingPendingEdit(to storage: NSTextStorage) -> TextLineIndex? {
+        guard let edit = pendingEdit, let index = currentIndex, edit.length == storage.length else { return nil }
+        let replaced = NSRange(location: edit.prefix, length: index.utf16Count - edit.prefix - edit.suffix)
+        let inserted = NSRange(location: edit.prefix, length: storage.length - edit.prefix - edit.suffix)
+        return index.editingLine(in: replaced, replacement: storage.mutableString.substring(with: inserted))
     }
 
     /// Call for every source revision (including undo, redo and Reload). No stale
@@ -104,11 +118,12 @@ final class LineNumberRuler: NSRulerView {
            let storage = sourceTextView?.textStorage {
             // A bounded local rescan also keeps short files stable through
             // line breaks, paste, and multi-range edits.
-            let updated = nextIndex ?? (storage.length <= 32_768 ? try? TextLineIndex.navigation(storage.string) : nil)
+            let updated = applyingPendingEdit(to: storage) ??
+                (storage.length <= 32_768 ? try? TextLineIndex.navigation(storage.string) : nil)
             if let updated, updated.utf16Count == storage.length {
                 currentIndex = updated
                 displayedRevision = revision
-                nextIndex = nil
+                pendingEdit = nil
                 pendingStorageChanges = false
                 updateWidth(for: updated)
                 needsDisplay = true
@@ -154,7 +169,7 @@ final class LineNumberRuler: NSRulerView {
     func invalidate() {
         generation &+= 1
         pendingStorageChanges = false
-        nextIndex = nil
+        pendingEdit = nil
         indexTask?.cancel()
         indexTask = nil
         pendingRevision = nil

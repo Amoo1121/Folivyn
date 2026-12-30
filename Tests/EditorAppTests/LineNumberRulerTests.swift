@@ -13,6 +13,58 @@ final class LineNumberRulerTests: XCTestCase {
     }
 
     @MainActor
+    func testGroupedTypingKeepsLineJumpsAvailableOnUndoAndRedo() async throws {
+        _ = NSApplication.shared
+        let session = EditorSession()
+        defer { session.detach() }
+        let view = session.textView
+        let original = String(repeating: "abcdefghij\n", count: 4_000)
+        view.insertText(original, replacementRange: NSRange(location: 0, length: 0))
+        try await waitUntil { session.lineRuler.displayedRevision == session.revision }
+        view.breakUndoCoalescing()
+        session.undoStack.beginUndoGrouping()
+        view.setSelectedRange(NSRange(location: 2, length: 0))
+        for part in ["🦊", "\n", "    ", "abc"] {
+            view.insertText(part, replacementRange: view.selectedRange())
+            view.breakUndoCoalescing()
+        }
+        session.undoStack.endUndoGrouping()
+        let edited = view.string
+        XCTAssertTrue(session.goToLine(3))
+        XCTAssertEqual(view.selectedRange().location, 21)
+        session.undoStack.undo()
+        XCTAssertEqual(view.string, original)
+        XCTAssertTrue(session.goToLine(2))
+        XCTAssertEqual(view.selectedRange().location, 11)
+        session.undoStack.redo()
+        XCTAssertEqual(view.string, edited)
+        XCTAssertTrue(session.goToLine(3))
+        XCTAssertEqual(view.selectedRange().location, 21)
+    }
+
+    @MainActor
+    func testDistantEditsKeepTheWholeGroupPendingUntilRebuilt() async throws {
+        _ = NSApplication.shared
+        let view = NSTextView(usingTextLayoutManager: true)
+        view.string = String(repeating: "abcdef\n", count: 5_000)
+        let storage = try XCTUnwrap(view.textStorage)
+        var revision: UInt64 = 0
+        let ruler = LineNumberRuler(textView: view, revision: { revision })
+        defer { ruler.invalidate() }
+        ruler.refresh(prepared: try TextLineIndex.navigation(view.string))
+        for offset in [4_000, 1, 2] {
+            storage.replaceCharacters(in: NSRange(location: offset, length: 0), with: "\n")
+            XCTAssertNil(ruler.indexForReload)
+        }
+        revision += 1
+        ruler.refresh()
+        XCTAssertNil(ruler.currentIndex)
+        try await waitUntil { ruler.displayedRevision == revision }
+        XCTAssertEqual(ruler.currentIndex?.lineCount, 5_004)
+        XCTAssertEqual(ruler.currentIndex?.insertionRange(forLine: 5_004)?.location, storage.length)
+    }
+
+    @MainActor
     func testRapidTypingDefersTheSourceSnapshotAndDrawingOnlyChecksTheRevision() async throws {
         _ = NSApplication.shared
         let view = ReadCountingTextView(usingTextLayoutManager: true)
