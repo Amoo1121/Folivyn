@@ -1,5 +1,29 @@
 # Save destination consent and race validation
 
+## Process exit during Save, December 30
+
+`InterruptedSaveTests` launches disposable XCTest subprocesses in a
+private temporary directory. Each one writes a recovery generation
+containing edits newer than the snapshot being published. It then uses
+the normal document writer, with an immediate process exit at one of
+three boundaries. The parent checks the exit status, exact UTF-8 BOM,
+combining accent, supplementary character, CRLF and recovery contents.
+
+| Exit point | Destination on restart | Remaining staged files |
+| --- | --- | --- |
+| New file, after sync and before rename | Absent | One complete staged file |
+| Existing file, after sync and before rename | Original bytes | One complete staged file |
+| Existing file, immediately after successful replacement | New bytes | None |
+
+In each case the prior recovery generation was readable with its
+encoding and origin hint. An abrupt exit bypasses normal temporary
+file cleanup. A hidden `.folivyn-<UUID>.tmp` beside the destination can
+contain unpublished text. Folivyn does not remove unknown files by
+matching their names at launch. The fixture cleans up its own private
+directory. These checks exercise process exit on local APFS. They do
+not cover storage failure during a write, power loss, or recovery of
+keystrokes that have never reached a snapshot.
+
 ## Ordinary Save while editing, 2026-12-30
 
 For an open file, Save captures an immutable copy of the text and
