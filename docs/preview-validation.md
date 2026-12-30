@@ -30,6 +30,31 @@ read that last version. The native observation does not distinguish the
 file event from the activation check. An isolated controller test
 exercises the directory reattachment path.
 
+## Keeping the caret on reload, December 30
+
+On the installed build from `393837f`, replacing the first line with a
+longer one moved a second-line caret into the header after Command-R.
+The old offset was 9 UTF-16 units. The new second line began at 18.
+
+At `2716cb3` the worker prepares the new line index with the read. The
+editor maps both ends of the selection that is current at completion,
+reusing the new index for the gutter. It preserves logical line numbers
+and character columns within the column-count budget. Shortened lines
+clamp at their end. Missing lines clamp to the end of the file. Long
+columns use bounded UTF-16 placement and failed indexing falls back to
+clamped offsets. The editor avoids splitting a composed character or
+CRLF. This does not track a statement moved to a different line.
+
+Six tests cover the original failure, a selection changed while a read
+was pending, equal-length updates with different line breaks, mixed
+separators, shorter files, the indexing limit, long columns and Unicode.
+The installed app repeated the original Finder workflow. It saved the
+36 expected UTF-8 bytes including BOM, CRLF, Chinese and an emoji. An
+external atomic replacement produced a 47-byte file and the on-disk
+change warning. Command-R displayed the new text at line 2, column 1.
+Inserting a comment prefix affected only that line. Undo returned to
+a clean tab and the file still matched the 47 external bytes after quit.
+
 ## Optimized reload snapshots, December 30
 
 The full Release suite found a stale reload which the Debug run missed.

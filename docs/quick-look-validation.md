@@ -1,5 +1,22 @@
 # Finder Quick Look validation
 
+## Installed editor and provider, 2026-12-30
+
+Finder Space on a Python file showed the source and offered Open with
+Folivyn. That button launched the [verified installation](native-validation.md)
+at `2716cb3`. A double-click on the same file reused the tab. The
+earlier `393837f` installation opened Python, JSON and CSV by double-click
+in one window, with the Python source, a 20-value tree and an eight-row
+table. Switching back to Python from Finder preserved the tab count.
+
+A local preference check used 19-byte samples with 78 extensions.
+After explicit choices made outside the product and a bundle replacement,
+51 extensions across 40 macOS types resolved to the installed app. The
+other 27 probes retained their prior handlers. Two of these, `.ts` and
+`.mts`, resolved to video types. Results depend on local registrations,
+and a single type can have more than one extension. The app, tests and
+build scripts do not modify default handlers.
+
 ## Local installation and Finder routing, 2026-12-30
 
 The local build with source at `420012e` was retested after registration.
