@@ -18,6 +18,7 @@ final class DocumentPresentation {
     private weak var session: EditorSession?
     private var fileExtension = ""
     private var split: NSSplitView?
+    private let splitLayout = JSONSplitLayout()
 
     init(session: EditorSession) {
         self.session = session
@@ -96,6 +97,8 @@ final class DocumentPresentation {
     private func rebuild() {
         guard let session else { return }
         cancel()
+        splitLayout.remember(split)
+        split?.delegate = nil
         session.scrollView.removeFromSuperview()
         csv?.view.removeFromSuperview()
         json?.view.removeFromSuperview()
@@ -113,6 +116,7 @@ final class DocumentPresentation {
             split.dividerStyle = .thin
             split.addArrangedSubview(session.scrollView)
             split.addArrangedSubview(json.view)
+            split.delegate = splitLayout
             self.split = split
             content = split
             json.refresh(immediately: true)
@@ -123,14 +127,7 @@ final class DocumentPresentation {
         content.frame = view.bounds
         content.autoresizingMask = [.width, .height]
         view.addSubview(content)
-        // NSTabView sizes its newly installed content later in this event. Set
-        // the first divider only after that layout, not against a zero-size view.
-        if let split {
-            DispatchQueue.main.async { [weak split] in
-                guard let split, split.bounds.width > 0 else { return }
-                split.setPosition(split.bounds.width * 0.5, ofDividerAt: 0)
-            }
-        }
+        if let split { splitLayout.splitView(split, resizeSubviewsWithOldSize: .zero) }
     }
 
     func sourceDidChange() {

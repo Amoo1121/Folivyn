@@ -5,6 +5,35 @@ import XCTest
 
 final class DocumentPresentationTests: XCTestCase {
     @MainActor
+    func testJSONDividerRestoresPerTabAndPreservesBothPanesOnResize() throws {
+        _ = NSApplication.shared
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("notes.json")
+        let session = EditorSession(file: try DocumentFile.save("[1]", to: url, encoding: .utf8))
+        defer { session.detach() }
+        let presentation = try XCTUnwrap(session.presentation)
+        let view = presentation.view
+        view.setFrameSize(NSSize(width: 980, height: 550))
+        view.layoutSubtreeIfNeeded()
+        var split = try XCTUnwrap(view.subviews.first as? NSSplitView)
+        XCTAssertEqual(split.arrangedSubviews[0].frame.width, 519, accuracy: 2)
+        split.setPosition(630, ofDividerAt: 0)
+        XCTAssertEqual(split.arrangedSubviews[0].frame.width, 630, accuracy: 2)
+        XCTAssertTrue(presentation.setShowsStructure(false))
+        XCTAssertTrue(presentation.setShowsStructure(true))
+        view.layoutSubtreeIfNeeded()
+        split = try XCTUnwrap(view.subviews.first as? NSSplitView)
+        XCTAssertEqual(split.arrangedSubviews[0].frame.width, 630, accuracy: 2)
+        view.setFrameSize(NSSize(width: 600, height: 340))
+        view.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThanOrEqual(split.arrangedSubviews[1].frame.width, 275)
+        XCTAssertGreaterThanOrEqual(split.arrangedSubviews[0].frame.width, 280)
+        XCTAssertEqual(session.textView.string, "[1]")
+    }
+
+    @MainActor
     func testEmptyDelimitedFilesAcceptTypingThenSwitchToTheParsedTable() async throws {
         _ = NSApplication.shared
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
