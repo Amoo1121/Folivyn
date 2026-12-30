@@ -129,10 +129,10 @@ struct SourceFoldMap: Sendable {
         struct Header {
             let line: Int
             let acceptsSequence: Bool
-            let scalar: Bool
         }
         var stack = [Header]()
         var lastContent = -1
+        var scalarBase: Int?
         var syntax = YAMLLineScanner(units: units)
         for i in 0...lines.count {
             if Task.isCancelled { return false }
@@ -141,9 +141,12 @@ struct SourceFoldMap: Sendable {
             let start = eof ? units.count : lines[i].start + indent
             let end = eof ? units.count : lines[i].end
             if !eof && start == end { continue }
-            if let top = stack.last, top.scalar, indent > lines[top.line].indent {
-                lastContent = i
-                continue
+            if let base = scalarBase {
+                if indent > base {
+                    lastContent = i
+                    continue
+                }
+                scalarBase = nil
             }
             if !eof && syntax.continuesValue {
                 syntax.consumeValue(from: start, to: end)
@@ -162,9 +165,12 @@ struct SourceFoldMap: Sendable {
             if comment { continue }
             lastContent = i
             let entry = syntax.entry(from: start, to: end, sequence: sequence)
+            // In "- run: |" the scalar ends at a sibling of "run" while
+            // the enclosing list item continues until the next dash.
+            scalarBase = entry.scalarStart.map { $0 - lines[i].start }
             if entry.canNest {
                 guard stack.count < maximumDepth else { return false }
-                stack.append(Header(line: i, acceptsSequence: !sequence && entry.mapping, scalar: entry.scalar))
+                stack.append(Header(line: i, acceptsSequence: !sequence && entry.mapping))
             }
         }
         return true
@@ -186,10 +192,12 @@ private struct YAMLLineScanner {
     private func space(_ c: UInt16) -> Bool { c == 32 || c == 9 }
 
     mutating func entry(from start: Int, to end: Int, sequence: Bool)
-        -> (canNest: Bool, mapping: Bool, scalar: Bool) {
-        let value = consumeValue(from: sequence ? start + 1 : start, to: end)
+        -> (canNest: Bool, mapping: Bool, scalarStart: Int?) {
+        var keyStart = sequence ? start + 1 : start
+        while keyStart < end && space(units[keyStart]) { keyStart += 1 }
+        let value = consumeValue(from: keyStart, to: end)
         let mapping = value.colon != nil
-        var p = value.colon.map { $0 + 1 } ?? (sequence ? start + 1 : start)
+        var p = value.colon.map { $0 + 1 } ?? keyStart
         while p < value.end {
             if space(units[p]) { p += 1 }
             else if units[p] == 38 || units[p] == 33 {
@@ -198,7 +206,8 @@ private struct YAMLLineScanner {
             } else { break }
         }
         let scalar = p < value.end && (units[p] == 124 || units[p] == 62)
-        return (sequence || scalar || (mapping && p == value.end), mapping, scalar)
+        let base = mapping ? keyStart : start
+        return (sequence || scalar || (mapping && p == value.end), mapping, scalar ? base : nil)
     }
 
     @discardableResult

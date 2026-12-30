@@ -98,6 +98,33 @@ final class SourceFoldMapTests: XCTestCase {
         XCTAssertEqual(map.body(of: 16)?.upperBound, text.utf16.count)
     }
 
+    func testYAMLBlockScalarInSequenceDoesNotSwallowTheNextMappingKey() throws {
+        let text = """
+        steps:
+          - run: |-
+              echo:
+                - literal
+            env:
+              DEBUG: true
+            metadata:
+              mode: debug
+          -   run: !tag >
+                hello
+              env:
+                LOG: warn
+          - |
+            text:
+              literal
+        done: true
+        """
+        let map = try XCTUnwrap(SourceFoldMap.scan(text, language: .yaml))
+        XCTAssertEqual(map.headers, [0, 1, 4, 6, 8, 10, 12])
+        XCTAssertEqual(map.headers.compactMap { map.lines[$0].lastChild }, [14, 7, 5, 7, 11, 11, 14])
+        XCTAssertEqual(map.lines[4].parent, 1)
+        XCTAssertEqual(map.lines[10].parent, 8)
+        XCTAssertNil(map.lines[15].parent)
+    }
+
     func testPlainTextInvalidDelimitersAndBudgetsFailOpen() {
         for text in ["", "{}", "[\n]", "{\n]\n}", "[\n\"unfinished\n]", "[\u{2028}\n1\n]"] {
             XCTAssertNil(SourceFoldMap.scan(text, language: .json))

@@ -183,6 +183,18 @@ final class ExpandedSyntaxTests: XCTestCase {
     }
 
     @MainActor
+    func testYAMLScriptInASequenceStopsBeforeTheNextMappingKey() async throws {
+        let text = "steps:\n  - run: |-\n      echo:\n        - literal\n    env:\n      DEBUG: true\n" +
+            "  -   run: !tag >\n        hello\n      settings:\n        retries: 3\n  - |\n    plain: text"
+        try await assertHighlights(text, language: .yaml, expected: [
+            ("echo:", EditorTheme.string), ("literal", EditorTheme.string), ("env", EditorTheme.key),
+            ("DEBUG", EditorTheme.key), ("true", EditorTheme.keyword), ("hello", EditorTheme.string),
+            ("settings", EditorTheme.key), ("retries", EditorTheme.key), ("3", EditorTheme.number),
+            ("plain: text", EditorTheme.string)
+        ])
+    }
+
+    @MainActor
     func testTOMLDottedKeysAndMultilineStringsKeepLiteralHashes() async throws {
         let toml = "[[tool.\"a]b\"]] # group\nx.y = \"quote \\\" # literal\"\r\n" +
             "cfg . title = '中文 🦊'\nports = [1234, 5678]\nactive = false\n" +

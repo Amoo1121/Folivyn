@@ -32,6 +32,7 @@ extension SourceScanner {
                 offset += 1
                 skipSpace()
             }
+            var blockBase = indentation
             var expectingKey = true
             var table = !yaml && current == "["
             while !atEnd && !atBreak {
@@ -40,7 +41,11 @@ extension SourceScanner {
                 let start = offset
                 if expectingKey {
                     expectingKey = false
-                    if consumeKey(yaml: yaml) { continue }
+                    if consumeKey(yaml: yaml) {
+                        // A key after a list marker has its own indentation.
+                        blockBase = start - lineStart
+                        continue
+                    }
                 }
                 if current == "#" && (!yaml || start == lineStart || unit(start - 1) == " " || unit(start - 1) == "\t") {
                     skipToBreak()
@@ -68,7 +73,7 @@ extension SourceScanner {
                     offset += 1
                     while isDigit || current == "+" || current == "-" { offset += 1 }
                     emit(start, .keyword)
-                    inBlockAfter = indentation
+                    inBlockAfter = blockBase
                 } else if current == (yaml ? ":" : "=") {
                     expectingKey = false
                     offset += 1
