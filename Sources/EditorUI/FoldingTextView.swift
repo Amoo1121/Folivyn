@@ -52,7 +52,20 @@ private struct ClosedBlock: Equatable {
 
 @MainActor
 open class FoldingTextView: NSTextView {
-    public enum FoldAction: Int { case fold, unfold, levelOne, levelTwo, foldAll, unfoldAll }
+    public enum FoldAction: Int, CaseIterable {
+        case fold, unfold, levelOne, levelTwo, foldAll, unfoldAll
+
+        public var title: String {
+            switch self {
+            case .fold: return L10n.text(.fold)
+            case .unfold: return L10n.text(.unfold)
+            case .levelOne: return L10n.text(.foldLevelOne)
+            case .levelTwo: return L10n.text(.foldLevelTwo)
+            case .foldAll: return L10n.text(.foldAll)
+            case .unfoldAll: return L10n.text(.unfoldAll)
+            }
+        }
+    }
 
     private let filter = ParagraphFilter()
     private let gutter = FoldGutter()
@@ -60,6 +73,7 @@ open class FoldingTextView: NSTextView {
     private var closed = [ClosedBlock]()
     private var scan: Task<Void, Never>?
     private var language: SyntaxLanguage?
+    private static let immediateScanLimit = 8_192
     private var originalInset: CGFloat?
     private(set) var foldMap: SourceFoldMap?
     private(set) var foldedOffsets = Set<Int>()
@@ -68,12 +82,24 @@ open class FoldingTextView: NSTextView {
 
     open override func layout() {
         super.layout()
-        if foldMap != nil { gutter.update(in: self) }
+        if language != nil { gutter.update(in: self) }
     }
 
     open override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         drawFoldGuides(in: dirtyRect)
+    }
+
+    // NSTextView is normally exposed as a single accessibility element,
+    // so make commands available on the text itself as well as the buttons.
+    open override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        let native = super.accessibilityCustomActions()
+        guard foldMap != nil else { return native }
+        return (native ?? []) + FoldAction.allCases.filter(canPerformFold).map { action in
+            NSAccessibilityCustomAction(name: action.title) { [weak self] in
+                self?.performFold(action) ?? false
+            }
+        }
     }
 
     open override func viewDidMoveToWindow() {
@@ -134,6 +160,12 @@ open class FoldingTextView: NSTextView {
         }
         if foldMap != nil { return }
         scan?.cancel()
+        // Rebuild common short documents within the edit notification so
+        // that each keystroke doesn't blank the gutter for the debounce period.
+        if storage.length <= Self.immediateScanLimit, originalInset != nil {
+            install(SourceFoldMap.scan(string, language: newLanguage))
+            return
+        }
         scan = Task { @MainActor [weak self] in
             if self?.isEditable == true {
                 do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
@@ -165,7 +197,7 @@ open class FoldingTextView: NSTextView {
         if map != nil, originalInset == nil {
             originalInset = textContainerInset.width
             textContainerInset.width = max(textContainerInset.width, 23)
-        } else if map == nil, let originalInset {
+        } else if language == nil, let originalInset {
             textContainerInset.width = originalInset
             self.originalInset = nil
         }
@@ -181,7 +213,8 @@ open class FoldingTextView: NSTextView {
               storage.editedMask.contains(.editedCharacters) else { return }
         scan?.cancel()
         foldMap = nil
-        gutter.removeButtons()
+        needsLayout = true
+        if storage.length > Self.immediateScanLimit || hasMarkedText() { gutter.removeButtons() }
         if !closed.isEmpty {
             let delta = storage.changeInLength
             let edit = storage.editedRange
@@ -319,6 +352,7 @@ open class FoldingTextView: NSTextView {
     @discardableResult
     func toggleFold(at line: Int) -> Bool {
         guard !hasMarkedText(), let map = foldMap, let block = ClosedBlock(map, line: line) else { return false }
+        let wasVisible = visibleFoldRows().contains { $0.index == line }
         if let index = closed.firstIndex(of: block) {
             closed.remove(at: index)
         } else {
@@ -326,6 +360,14 @@ open class FoldingTextView: NSTextView {
             moveSelectionIfNeeded(in: map)
         }
         applyVisibility()
+        // Re-estimating wrapped paragraphs can move a control near the bottom
+        // out of sight, particularly in a magnified scroll view.
+        if wasVisible && !visibleFoldRows().contains(where: {
+            $0.index == line && visibleRect.contains($0.buttonFrame)
+        }) {
+            super.scrollRangeToVisible(NSRange(location: block.header, length: 0))
+            textLayoutManager?.textViewportLayoutController.layoutViewport()
+        }
         return true
     }
 

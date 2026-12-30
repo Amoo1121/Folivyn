@@ -38,8 +38,8 @@ struct SourceFoldMap: Sendable {
         return lines[header + 1].start..<(last + 1 < lines.count ? lines[last + 1].start : length)
     }
 
-    /// Called on an immutable snapshot off the main thread. Malformed or
-    /// unusually deep structures fall back to normal text, never partial hiding.
+    /// Scan an immutable snapshot. Unsupported paragraph boundaries, mismatched
+    /// delimiters and unusually deep structures fall back to ordinary text.
     static func scan(_ text: String, language: SyntaxLanguage) -> Self? {
         guard supports(language), !Task.isCancelled, text.utf16.count <= maximumLength else { return nil }
         let units = Array(text.utf16)
@@ -48,7 +48,9 @@ struct SourceFoldMap: Sendable {
         repeat {
             guard lines.count < maximumLines, !Task.isCancelled else { return nil }
             let start = cursor
-            while cursor < units.count && units[cursor] == 32 { cursor += 1 }
+            while cursor < units.count && (units[cursor] == 32 || (units[cursor] == 9 && language != .yaml)) {
+                cursor += 1
+            }
             let indent = cursor - start
             while cursor < units.count && units[cursor] != 10 && units[cursor] != 13 {
                 // TextKit may lay these out inside a single paragraph.
@@ -72,7 +74,7 @@ struct SourceFoldMap: Sendable {
         var headers = [Int]()
         var parents = [Int]()
         for i in lines.indices {
-            while let last = parents.last, lines[last].lastChild! < i { parents.removeLast() }
+            while let last = parents.last, let end = lines[last].lastChild, end < i { parents.removeLast() }
             lines[i].parent = parents.last
             lines[i].level = parents.count + (language == .yaml ? 1 : 0)
             if lines[i].lastChild != nil {

@@ -11,19 +11,14 @@ final class EditorFoldingMenu: NSObject, NSMenuItemValidation {
     }
 
     func install(in menu: NSMenu) {
-        func add(_ action: Action, _ title: L10n.Key, _ key: String = "") {
-            let item = menu.addItem(withTitle: L10n.text(title), action: #selector(performFolding(_:)), keyEquivalent: key)
+        menu.addItem(.separator())
+        for action in Action.allCases {
+            let key = action == .fold ? "[" : action == .unfold ? "]" : ""
+            let item = menu.addItem(withTitle: action.title, action: #selector(performFolding(_:)), keyEquivalent: key)
             item.target = self
             item.tag = action.rawValue
             if !key.isEmpty { item.keyEquivalentModifierMask = [.option, .command] }
         }
-        menu.addItem(.separator())
-        add(.fold, .fold, "[")
-        add(.unfold, .unfold, "]")
-        add(.levelOne, .foldLevelOne)
-        add(.levelTwo, .foldLevelTwo)
-        add(.foldAll, .foldAll)
-        add(.unfoldAll, .unfoldAll)
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
