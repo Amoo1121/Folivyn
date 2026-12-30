@@ -6,6 +6,33 @@ import XCTest
 
 final class EditorDecorationsTests: XCTestCase {
     @MainActor
+    func testOrdinaryCaretMovementKeepsActiveRowWithoutRequestingSourceSnapshots() async throws {
+        let fixture = Fixture(source: "a🦊b[]")
+        defer { fixture.close() }
+        let view = fixture.session.textView
+        view.setSelectedRange(NSRange(location: 0, length: 0))
+        var snapshots = 0
+        let decorations = EditorDecorations(textView: view, snapshot: {
+            snapshots += 1
+            return (view.string, fixture.session.revision)
+        }, language: { .plainText })
+        defer { decorations.invalidate() }
+        for offset in [1, 3, 0] {
+            view.setSelectedRange(NSRange(location: offset, length: 0))
+            XCTAssertNotNil(decorations.visibleGeometry().currentLine)
+        }
+        XCTAssertEqual(snapshots, 0)
+        view.setSelectedRange(NSRange(location: 6, length: 0))
+        try await waitUntil { decorations.bracketPair?.opening.location == 4 }
+        let afterPair = snapshots
+        XCTAssertGreaterThan(afterPair, 0)
+        view.setSelectedRange(NSRange(location: 3, length: 0))
+        XCTAssertNil(decorations.bracketPair)
+        XCTAssertNotNil(decorations.visibleGeometry().currentLine)
+        XCTAssertEqual(snapshots, afterPair)
+    }
+
+    @MainActor
     func testRealBackgroundDrawingPreservesTextAttributesSelectionAndUndo() async throws {
         let fixture = Fixture(source: "🙂 (abc)\nsecond\n")
         defer { fixture.close() }

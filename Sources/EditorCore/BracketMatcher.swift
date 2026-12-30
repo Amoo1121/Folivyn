@@ -208,7 +208,7 @@ public enum BracketMatcher {
         switch unit { case 40: return 41; case 91: return 93; case 123: return 125; default: return nil }
     }
     private static func isClosingBracket(_ unit: UInt16) -> Bool { unit == 41 || unit == 93 || unit == 125 }
-    private static func isBracket(_ unit: UInt16) -> Bool { closingBracket(for: unit) != nil || isClosingBracket(unit) }
+    package static func isBracket(_ unit: UInt16) -> Bool { closingBracket(for: unit) != nil || isClosingBracket(unit) }
     private static func isHexDigit(_ unit: UInt16) -> Bool {
         (48...57).contains(unit) || (65...70).contains(unit) || (97...102).contains(unit)
     }

@@ -63,7 +63,13 @@ final class EditorDecorations: NSObject {
               textView.selectedRange().length == 0,
               let storage = textView.textStorage, storage.length <= Self.maximumUTF16Units else { return }
         let selection = textView.selectedRange()
-        guard selection.location >= 0, selection.location <= storage.length else { return }
+        let caret = selection.location
+        guard caret >= 0, caret <= storage.length else { return }
+        // No other positions can produce a pair. Keep the active row enabled
+        // without snapshotting or scanning the document for ordinary typing.
+        let text = storage.mutableString
+        guard (caret < storage.length && BracketMatcher.isBracket(text.character(at: caret))) ||
+              (caret > 0 && BracketMatcher.isBracket(text.character(at: caret - 1))) else { return }
         let chosenLanguage = language()
         let policy: BracketMatcher.Policy
         switch chosenLanguage {
