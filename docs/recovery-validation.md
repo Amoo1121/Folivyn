@@ -90,11 +90,25 @@ batching window. This is scheduling behavior, not a promise that storage I/O wil
 finish by a fixed deadline. Pending input-method composition is deferred. An
 unapplied CSV cell editor is separate transient UI and is not snapshotted.
 
-Recovery always creates a new UUID and an unsaved session without a file URL.
-The original path supplies a name and syntax hint only. A successful claim first
-persists a new copy, then removes the old one. A crash or cleanup failure between
-those steps may leave duplicate recoverable copies instead of losing the only one.
-Unreadable snapshots are kept, not silently deleted.
+Recovery opens an independent, unsaved session without a file URL. The
+original path supplies a name and syntax hint. Normally Folivyn writes a
+new snapshot under a fresh UUID before removing the scanned copy. A crash
+or cleanup failure in between can leave two recoverable copies.
+
+If the draft count or total byte limit prevents that extra copy, Folivyn
+can transfer the verified snapshot between locked recovery directories.
+It checks the original reference again, reserves its unused ID and
+generation, and uses an exclusive rename that cannot replace another
+snapshot. An active owner, a changed snapshot or an ID already in use
+blocks the transfer. The normal validation rules still apply. A directory
+sync error after a successful move is reported without hiding the draft.
+Later edits still need space for a staged write.
+
+`DraftRecoveryCapacityTests` exercises both quota limits, restart after a
+transfer, another edit and restore, stale references and ID conflicts.
+The byte-limit case checks the file identity as well as the contents.
+These limits are internal to the recovery store. They do not model a
+physical disk running out of space.
 
 Quit cleanup begins only after all document close decisions succeed. It is
 serialized with any outstanding save; a failed or timed-out cleanup leaves the

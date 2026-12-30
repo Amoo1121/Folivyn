@@ -1,5 +1,23 @@
 # Save destination consent and race validation
 
+## Case changes and directory replacement, December 30
+
+An APFS case-only rename followed by another writer replacing the file
+could make a second tab's Save As miss the open owner. Destination
+checks now use the naming rules of the containing volume as well as
+the existing file identity checks. On case-insensitive APFS the tab
+keeps its original baseline until a manual reload. The reload accepts
+the corrected spelling, updates the watch, and rejects a redirected
+symbolic link. On case-sensitive APFS two distinct names can coexist.
+
+`DocumentDestinationIdentityTests`, `DocumentReloadTests` and the
+isolated volume checks exercise these cases. `DocumentFileObservationTests`
+also replaces a parent directory, leaves it empty through the coalesced
+event, and writes the watched name later. Folivyn reopens the watch
+when the replacement directory exists. If the directory is still missing,
+activation and pre-save checks remain important. No watcher grants
+permission to replace a file or discard edits.
+
 ## Process exit during Save, December 30
 
 `InterruptedSaveTests` launches disposable XCTest subprocesses in a
