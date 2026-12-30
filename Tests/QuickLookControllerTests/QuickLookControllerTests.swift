@@ -63,6 +63,51 @@ final class QuickLookControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testPartialWarningClearsBeforeTheNextReadAndFollowsTheLastResult() async throws {
+        _ = NSApplication.shared
+        let controller = PreviewViewController()
+        defer { controller.viewDidDisappear() }
+        let large = directory.appendingPathComponent("large.py")
+        let short = directory.appendingPathComponent("short.py")
+        let missing = directory.appendingPathComponent("missing.py")
+        try Data(String(repeating: "# 🌧️\n", count: 2_010).utf8).write(to: large)
+        try Data("print(1)".utf8).write(to: short)
+        let (view, status) = try content(controller)
+        let notice = try XCTUnwrap(controller.view.subviews.first {
+            $0.accessibilityIdentifier() == "preview-notice"
+        } as? NSTextField)
+        let bundle = PreviewViewController.resources
+        let partial = bundle.localizedString(forKey: "preview.truncated", value: nil, table: nil)
+        let limit = bundle.localizedString(forKey: "preview.limit", value: nil, table: nil)
+        for next in [short, missing] {
+            let error = await load(large, in: controller)
+            XCTAssertNil(error)
+            XCTAssertFalse(notice.isHidden)
+            XCTAssertEqual(notice.stringValue, partial)
+            XCTAssertEqual(status.stringValue, "UTF-8  ·  " + limit)
+            XCTAssertEqual(status.toolTip, status.stringValue)
+            let nextError: Error? = await withCheckedContinuation { completion in
+                controller.preparePreviewOfFile(at: next) { completion.resume(returning: $0) }
+                XCTAssertTrue(notice.isHidden)
+                XCTAssertEqual(notice.stringValue, "")
+                XCTAssertTrue(view.string.isEmpty)
+                XCTAssertFalse(status.stringValue.contains(limit))
+            }
+            XCTAssertNil(nextError)
+            XCTAssertTrue(notice.isHidden)
+            XCTAssertFalse(status.stringValue.contains(limit))
+            if next == short {
+                XCTAssertEqual(view.string, "print(1)")
+                XCTAssertEqual(status.stringValue, "UTF-8")
+            } else {
+                XCTAssertTrue(view.string.contains(next.lastPathComponent))
+                XCTAssertEqual(status.stringValue,
+                    bundle.localizedString(forKey: "preview.unavailable", value: nil, table: nil))
+            }
+        }
+    }
+
+    @MainActor
     func testEmptyInvalidAndMissingPreviewsReplacePreviousContentWithoutRepairs() async throws {
         _ = NSApplication.shared
         let url = directory.appendingPathComponent("example.json")
@@ -151,7 +196,7 @@ final class QuickLookControllerTests: XCTestCase {
             let strings = try XCTUnwrap(try PropertyListSerialization.propertyList(from: Data(contentsOf: url),
                 options: [], format: nil) as? [String: String])
             XCTAssertEqual(strings["preview.title"], title)
-            for key in ["loading", "truncated", "empty", "unavailable"] {
+            for key in ["loading", "truncated", "limit", "empty", "unavailable"] {
                 XCTAssertFalse(try XCTUnwrap(strings["preview." + key]).isEmpty)
             }
         }
