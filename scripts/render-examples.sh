@@ -10,7 +10,7 @@ scratch="$PWD/build/RenderChecks"
 mkdir -p "$scratch"
 output="$(mktemp -d "$scratch/examples.XXXXXX")"
 xctest="$(xcrun --find xctest)"
-xcrun swift scripts/DrawIcon.swift "$output/Folivyn.iconset"
+./scripts/draw-icon.sh "$output/Folivyn.iconset"
 iconutil -c icns "$output/Folivyn.iconset" -o "$output/Folivyn.icns"
 cp "$output/Folivyn.iconset/icon_128x128@2x.png" "$output/folivyn.png"
 swift build --build-tests --scratch-path "$scratch" --disable-automatic-resolution -Xswiftc -DFOLIVYN_RENDER_CHECKS

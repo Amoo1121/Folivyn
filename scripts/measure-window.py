@@ -52,11 +52,11 @@ def build():
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
     executable = contents / "MacOS/Folivyn"
     shutil.copy2(binaries / "Folivyn", executable)
-    # The title bar and launch hint should load the same art as the release.
+    # Include the normal Dock icon in the diagnostic application.
     (contents / "Resources").mkdir()
     with tempfile.TemporaryDirectory(dir=BUILD) as scratch:
         icons = Path(scratch) / "Folivyn.iconset"
-        subprocess.run(["xcrun", "swift", ROOT / "scripts/DrawIcon.swift", icons], check=True)
+        subprocess.run([ROOT / "scripts/draw-icon.sh", icons], check=True)
         subprocess.run(["iconutil", "-c", "icns", icons, "-o",
                         contents / "Resources" / info["CFBundleIconFile"]], check=True)
     for module in ("EditorCore", "EditorUI"):
