@@ -27,15 +27,6 @@ final class EditorTextZoom: NSObject, NSMenuItemValidation {
         add(.reset, .actualSize, "0")
     }
 
-    private var textView: NSTextView? {
-        guard let documents, documents.canNavigate(), let session = documents.current,
-              !session.lineEditPending, !session.textView.hasMarkedText(),
-              let presentation = session.presentation else { return nil }
-        if let preview = presentation.preview { return preview.state == .ready ? preview.textView : nil }
-        if presentation.showsStructure && presentation.kind == .csv { return nil }
-        return session.textView
-    }
-
     private func nextLevel(_ action: Action, from current: CGFloat) -> CGFloat? {
         switch action {
         case .larger: return Self.levels.first { $0 > current + 0.001 }
@@ -46,7 +37,7 @@ final class EditorTextZoom: NSObject, NSMenuItemValidation {
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard item.menu === menu, let action = Action(rawValue: item.tag),
-              let scale = textView?.enclosingScrollView?.magnification else { return false }
+              let scale = documents?.visibleSourceForViewMenu?.enclosingScrollView?.magnification else { return false }
         return nextLevel(action, from: scale) != nil
     }
 
@@ -57,7 +48,7 @@ final class EditorTextZoom: NSObject, NSMenuItemValidation {
 
     @discardableResult
     func apply(_ action: Action) -> Bool {
-        guard let textView, let scroll = textView.enclosingScrollView,
+        guard let textView = documents?.visibleSourceForViewMenu, let scroll = textView.enclosingScrollView,
               let level = nextLevel(action, from: scroll.magnification) else { return false }
         let anchor = TextReadingPosition.offset(in: textView)
         let bounds = scroll.contentView.bounds
@@ -74,5 +65,16 @@ final class EditorTextZoom: NSObject, NSMenuItemValidation {
         }
         if let anchor { textView.scrollRangeToVisible(NSRange(location: anchor, length: 0)) }
         return true
+    }
+}
+
+extension DocumentTabs {
+    var visibleSourceForViewMenu: FoldingTextView? {
+        guard canNavigate(), let session = current,
+              !session.lineEditPending, !session.textView.hasMarkedText(),
+              let presentation = session.presentation else { return nil }
+        if let preview = presentation.preview { return preview.state == .ready ? preview.textView : nil }
+        if presentation.showsStructure && presentation.kind == .csv { return nil }
+        return session.textView
     }
 }

@@ -132,6 +132,11 @@ public final class SyntaxHighlighter {
     /// Internal to allow isolating attribute costs in the opt-in benchmark.
     func apply(_ tokens: [SyntaxToken], to textView: NSTextView) {
         guard let storage = textView.textStorage else { return }
+        // Applying colors invalidates estimated paragraph heights. Preserve a
+        // visible insertion point through this synchronous attribute pass.
+        let folding = textView as? FoldingTextView
+        let anchor = folding?.visibleCaret()
+        defer { if let anchor { folding?.keepCaretVisible(anchor) } }
         // Attribute-only edits do not call didChangeText or register undo actions.
         // Keep all other attributes, selected ranges and marked text unchanged.
         storage.beginEditing()

@@ -55,6 +55,8 @@ open class FoldingTextView: NSTextView {
     public enum FoldAction: Int { case fold, unfold, levelOne, levelTwo, foldAll, unfoldAll }
 
     private let filter = ParagraphFilter()
+    private let gutter = FoldGutter()
+    private weak var observedClip: NSClipView?
     private var closed = [ClosedBlock]()
     private var scan: Task<Void, Never>?
     private var language: SyntaxLanguage?
@@ -63,6 +65,52 @@ open class FoldingTextView: NSTextView {
     private(set) var foldedOffsets = Set<Int>()
 
     deinit { scan?.cancel() }
+
+    open override func layout() {
+        super.layout()
+        if foldMap != nil { gutter.update(in: self) }
+    }
+
+    open override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        drawFoldGuides(in: dirtyRect)
+    }
+
+    open override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if language != nil { observeClip() }
+    }
+
+    private func observeClip() {
+        if let observedClip {
+            NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: observedClip)
+        }
+        observedClip = language == nil ? nil : enclosingScrollView?.contentView
+        if let observedClip {
+            observedClip.postsBoundsChangedNotifications = true
+            NotificationCenter.default.addObserver(self, selector: #selector(viewportChanged),
+                                                   name: NSView.boundsDidChangeNotification, object: observedClip)
+        }
+    }
+
+    @objc private func viewportChanged() {
+        if foldMap != nil { needsLayout = true }
+    }
+
+    func visibleCaret() -> NSRange? {
+        guard foldMap != nil, let window, visibleRect.minY > 0, selectedRanges.count == 1 else { return nil }
+        let selection = selectedRange()
+        let caret = firstRect(forCharacterRange: selection, actualRange: nil)
+        guard caret.height > 0 else { return nil }
+        let local = convert(window.convertFromScreen(caret), from: nil)
+        return visibleRect.intersects(local.insetBy(dx: -1, dy: 0)) ? selection : nil
+    }
+
+    func keepCaretVisible(_ selection: NSRange) {
+        guard selectedRange() == selection, let layout = textLayoutManager else { return }
+        layout.textViewportLayoutController.layoutViewport()
+        if visibleCaret() == nil { scrollRangeToVisible(selection) }
+    }
 
     /// Called alongside highlighting. Large buffers are rejected before making
     /// a Swift string. Do not replace a content delegate installed by a host.
@@ -77,6 +125,7 @@ open class FoldingTextView: NSTextView {
         }
         if language == nil {
             language = newLanguage
+            observeClip()
             let center = NotificationCenter.default
             center.addObserver(self, selector: #selector(sourceEdited(_:)),
                                name: NSTextStorage.didProcessEditingNotification, object: storage)
@@ -101,6 +150,7 @@ open class FoldingTextView: NSTextView {
     public func resetFolding() {
         guard language != nil else { return }
         language = nil
+        observeClip()
         scan?.cancel()
         scan = nil
         NotificationCenter.default.removeObserver(self, name: NSTextStorage.didProcessEditingNotification,
@@ -111,6 +161,7 @@ open class FoldingTextView: NSTextView {
 
     private func install(_ map: SourceFoldMap?) {
         foldMap = map
+        if map == nil { gutter.removeButtons() }
         if map != nil, originalInset == nil {
             originalInset = textContainerInset.width
             textContainerInset.width = max(textContainerInset.width, 23)
@@ -130,6 +181,7 @@ open class FoldingTextView: NSTextView {
               storage.editedMask.contains(.editedCharacters) else { return }
         scan?.cancel()
         foldMap = nil
+        gutter.removeButtons()
         if !closed.isEmpty {
             let delta = storage.changeInLength
             let edit = storage.editedRange
@@ -155,6 +207,7 @@ open class FoldingTextView: NSTextView {
             if closed.count != count { applyVisibility() }
         }
         needsDisplay = true
+        viewportChanged()
     }
 
     open override func shouldChangeText(in range: NSRange, replacementString: String?) -> Bool {
@@ -172,6 +225,7 @@ open class FoldingTextView: NSTextView {
     }
 
     private func applyVisibility(duringEdit: Bool = false) {
+        viewportChanged()
         foldedOffsets = Set(closed.map(\.header))
         var ranges = [Range<Int>]()
         for block in closed where block.header >= (ranges.last?.upperBound ?? 0) {

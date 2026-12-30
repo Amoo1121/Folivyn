@@ -29,6 +29,16 @@
 "action.close_tab" = "Close Tab";
 "menu.edit" = "Edit";
 "menu.view" = "View";
+"view.fold" = "Fold";
+"view.unfold" = "Unfold";
+"view.fold_level_one" = "Fold to Level 1";
+"view.fold_level_two" = "Fold to Level 2";
+"view.fold_all" = "Fold All";
+"view.unfold_all" = "Unfold All";
+"view.fold_at_line" = "Fold at line %ld";
+"view.unfold_at_line" = "Unfold at line %ld";
+"view.one_hidden_line" = "1 line";
+"view.hidden_lines" = "%ld lines";
 "view.zoom_in" = "Zoom In";
 "view.zoom_out" = "Zoom Out";
 "view.actual_size" = "Actual Size";

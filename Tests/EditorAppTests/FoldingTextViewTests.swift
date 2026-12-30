@@ -131,6 +131,82 @@ final class FoldingTextViewTests: XCTestCase {
     }
 
     @MainActor
+    func testButtonsFollowVisibleRowsAcrossScrollAndZoom() async throws {
+        let source = (0..<180).map { "section\($0):\n  title: " + String(repeating: "word ", count: 45) }.joined(separator: "\n")
+        let fixture = try Fixture(source)
+        defer { fixture.close() }
+        try await fixture.waitUntilReady()
+        let view = fixture.view
+        let scroll = fixture.session.scrollView
+        let origin = view.textContainerOrigin
+        for (line, scale) in [(1, 1.0), (141, 1.5), (315, 0.9)] {
+            view.autoresizingMask.remove(.width)
+            scroll.setMagnification(scale, centeredAt: .zero)
+            fixture.session.lineRuler.updateScale(scale)
+            fixture.layout()
+            XCTAssertTrue(fixture.session.goToLine(line))
+            try await Task.sleep(for: .milliseconds(50))
+            fixture.layout()
+            let buttons = view.subviews.compactMap { $0 as? NSButton }.filter {
+                $0.accessibilityIdentifier().hasPrefix("source-fold-") == true
+            }
+            let button = try XCTUnwrap(buttons.first { $0.tag == line - 1 },
+                "Expected line \(line) under \(scale) zoom, visible \(fixture.visible), buttons \(buttons.map(\.tag)), frame \(view.visibleRect)")
+            let label = try XCTUnwrap(fixture.session.lineRuler.visibleLabels().first { $0.line == line })
+            XCTAssertEqual(button.frame.midY, label.textY + label.height / 2, accuracy: 0.5)
+            XCTAssertLessThan(button.frame.maxX, origin.x)
+            XCTAssertEqual(button.accessibilityLabel(), L10n.format(.foldAtLine, line))
+            XCTAssertLessThan(buttons.count, 22)
+            XCTAssertEqual(Set(buttons.map(\.tag)).count, buttons.count)
+            let point = NSPoint(x: button.frame.midX, y: button.frame.midY)
+            let clip = scroll.contentView
+            XCTAssertTrue(clip.hitTest(view.convert(point, to: clip.superview)) === button)
+            button.performClick(nil)
+            fixture.layout()
+            XCTAssertTrue(view.canPerformFold(.unfoldAll))
+            XCTAssertFalse(fixture.visible.contains(line + 1))
+            XCTAssertTrue(view.performFold(.unfoldAll))
+        }
+        XCTAssertFalse(fixture.session.dirty)
+    }
+
+    @MainActor
+    func testFoldMenuTargetsCurrentTabAndRespectsModalStateAndComposition() async throws {
+        let fixture = try Fixture("group:\n  child:\n    value: 10\nnext: 20")
+        defer { fixture.close() }
+        try await fixture.waitUntilReady()
+        let session = fixture.session
+        let tabs = DocumentTabs()
+        let menu = NSMenu()
+        let controller = EditorFoldingMenu(documents: tabs)
+        controller.install(in: menu)
+        tabs.add(session)
+        let fold = try XCTUnwrap(menu.item(withTitle: L10n.text(.fold)))
+        let expand = try XCTUnwrap(menu.item(withTitle: L10n.text(.unfoldAll)))
+        XCTAssertEqual(fold.keyEquivalentModifierMask, [.option, .command])
+        XCTAssertTrue(controller.validateMenuItem(fold))
+        menu.performActionForItem(at: menu.index(of: fold))
+        XCTAssertTrue(controller.validateMenuItem(expand))
+        let blank = EditorSession()
+        tabs.add(blank)
+        XCTAssertFalse(controller.validateMenuItem(expand))
+        tabs.focus(session.id)
+        XCTAssertTrue(controller.validateMenuItem(expand))
+        tabs.canNavigate = { false }
+        XCTAssertFalse(controller.validateMenuItem(expand))
+        tabs.canNavigate = { true }
+        menu.performActionForItem(at: menu.index(of: expand))
+        XCTAssertFalse(controller.validateMenuItem(expand))
+        session.textView.setMarkedText("中", selectedRange: NSRange(location: 1, length: 0),
+                                       replacementRange: NSRange(location: 0, length: 0))
+        XCTAssertTrue(session.textView.hasMarkedText())
+        XCTAssertFalse(controller.validateMenuItem(fold))
+        session.textView.unmarkText()
+        tabs.remove(blank)
+        tabs.remove(session)
+    }
+
+    @MainActor
     func testBoundaryDeletionAndLanguageChangeFailOpen() async throws {
         let fixture = try Fixture("name:\n  - value\nmore: true")
         defer { fixture.close() }
