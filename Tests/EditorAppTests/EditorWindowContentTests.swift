@@ -204,6 +204,25 @@ final class EditorWindowContentTests: XCTestCase {
     }
 
     @MainActor
+    func testSaveAsKeepsTheActiveTabVisibleWhenItsLabelGrowsInOverflow() async throws {
+        try withWindow { _, tabs, content, folder in
+            for _ in 0..<8 { tabs.add(EditorSession()) }
+            let active = try XCTUnwrap(tabs.current)
+            content.refresh(active, in: tabs, recoveryUnavailable: false)
+            content.layoutSubtreeIfNeeded()
+            XCTAssertTrue(content.strip.overflows)
+            XCTAssertTrue(content.strip.visibleTabs.contains(active.id))
+
+            let destination = folder.appendingPathComponent("Draft after a long evening of editing.swift")
+            active.acceptSaved(try DocumentFile.save("", to: destination, encoding: .utf8))
+            content.refresh(active, in: tabs, recoveryUnavailable: false)
+            content.layoutSubtreeIfNeeded()
+            XCTAssertTrue(content.strip.visibleTabs.contains(active.id))
+            XCTAssertEqual(tabs.current?.id, active.id)
+        }
+    }
+
+    @MainActor
     func testBackgroundDuplicateUpdatesTheTitleButCannotAdoptWindowState() async throws {
         try withWindow { window, tabs, content, folder in
             let file = folder.appendingPathComponent("settings.toml")

@@ -89,7 +89,11 @@ final class DocumentTabStrip: NSView {
         var end: CGFloat = 0
         for id in order {
             guard let entry = entries[id] else { continue }
-            entry.frame = NSRect(x: end, y: 0, width: entry.desiredWidth, height: height)
+            let frame = NSRect(x: end, y: 0, width: entry.desiredWidth, height: height)
+            // Save As can widen this tab or disambiguate an earlier name.
+            // A dirty badge change should preserve a manual scroll.
+            if id == selected, entry.frame != frame { revealCurrent = true }
+            entry.frame = frame
             end = entry.frame.maxX + 2
         }
         let overflow = end + 49 > bounds.width
