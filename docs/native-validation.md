@@ -129,13 +129,19 @@ representations at both scales. The app icon has ten representations.
 For all 51 handled probes, `NSWorkspace` returned the branded artwork at
 16, 32 and 48 pixels. A separate 112-pixel comparison initially matched
 the bundled render in 40 cases. All 51 matched on the final check.
-Finder's own list view still displayed the new marks on 14 of 18 examples.
-JSON and Python showed earlier app icons, while Markdown and CSV showed
-generic file icons. In icon view,
-`Harbors.yaml` showed its new page and label, while the four other files
-in that folder had content thumbnails. Finder may use thumbnails or
-earlier icons independently of the current default application. This
-check did not restart Finder, clear system caches or change file icons.
+
+Finder's list view initially showed Folivyn icons for 14 of 18 samples.
+After relaunching Finder, Python and CSV showed the new icons immediately.
+JSON and Markdown still showed their previous icons. For each of those
+two files, **Get Info → Open with** already listed Folivyn as the default.
+Each icon refreshed after closing its Get Info window. All 18 samples then
+showed Folivyn icons in list view. The 78 default application checks and
+all 18 file hashes were unchanged. We did not clear system caches or
+assign custom icons to individual files.
+
+Icon view can still show content thumbnails. In an earlier five-file
+check, `Harbors.yaml` showed the branded page and the other four files
+showed thumbnails.
 
 ### Earlier checks on the same date
 
