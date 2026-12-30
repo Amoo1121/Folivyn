@@ -2,9 +2,11 @@
 
 ## 2026 年 12 月 30 日验证进度
 
-[当前实现与验证范围](implementation-status.md)按功能链接自动测试和真实窗口验收。[本地检查记录](native-validation.md)包含 Debug、Release、英文禁网、简体中文禁网四轮结果及应用包体积。每轮 468 项测试全部通过，含 Quick Look 的应用包为 2.19 MiB。可运行 `./scripts/verify-local.sh` 复核这部分检查。
+[当前实现与验证范围](implementation-status.md)按功能链接自动测试和真实窗口验收。[本地检查记录](native-validation.md)包含 Debug、Release、英文禁网、简体中文禁网四轮结果及应用包体积。每轮 491 项测试全部通过，含 Quick Look 的应用包为 2.80 MiB。可运行 `./scripts/verify-local.sh` 复核这部分检查。
 
-[Finder 实测](quick-look-validation.md)与独立的离线控制器测试分别记录。Finder 按空格能看到 Python 和 JSON 源码，本机 CSV 由系统提供表格预览，双击则在 Folivyn 中打开。[资源测量](resource-validation.md)覆盖空闲采样、文件打开、离屏绘制和实际写回。已补测新进程启动、已启动时打开文件、原生按键事件到文本视图绘制，以及 [VoiceOver 基础朗读和焦点](input-boundaries-validation.md)。
+[Finder 实测](quick-look-validation.md)与独立的离线控制器测试分别记录。访达按空格能看到 Python、JSON 和 YAML 源码，本机 CSV 由系统提供表格预览，双击则在 Folivyn 中打开。[资源测量](resource-validation.md)覆盖空闲采样、文件打开、离屏绘制和实际写回。已补测新进程启动、已启动时打开文件、原生按键事件到文本视图绘制，以及 [VoiceOver 基础朗读和焦点](input-boundaries-validation.md)。
+
+JSON、JSONC 和 YAML 源码支持分层折叠。已用访达验证 JSON 和 YAML 的只读折叠、切换和重新打开。新图标覆盖 32 项文档声明，使用 29 套图案。复查的 78 种扩展名均保留原有默认应用，其中 51 种由 Folivyn 打开。系统接口已返回全部 51 种图标。访达列表视图实测 18 种样本中有 14 种显示新图标，JSON、Python、Markdown 和 CSV 仍显示旧图标或系统图标。图标视图还会优先显示内容缩略图。
 
 10 MiB 文件的[最新四组测试](resource-validation.md#tabs-zoom-and-local-edits)共记录 120 次软件按键，从事件时间戳到 AppKit 绘制结束的 P95 为 12.3 毫秒。四组均达标，此前曾有一组达到 37.0 毫秒，仍需在更多设备上复测。空窗口静置 60 秒时内存为 40.7 至 41.8 MiB，打开 10 MiB 源码后为 114.0 至 117.0 MiB。
 
@@ -104,4 +106,4 @@ P0 优先测试文件往返、重载与冲突等可能损坏数据的逻辑，�
 
 第一版完整范围原估 **7–12 周**，这是条件化估计，P0 收窄不代表完整 V1 工程量减少；结构视图验证后移带来的风险需在 P1/P2 重新估算。可以先试用 P0/P1 文本功能，但只有 CSV/JSON 和 Finder 闭环完成后才算满足用户确认的 V1。若引擎切换、系统兼容或结构编辑正确性未过关，需要调整时间或明确缩小范围。
 
-后续按用户反馈安排 Markdown/图片/PDF 预览、目录搜索、更完整 CSV 操作、JSON 结构编辑、多光标/折叠及可选语言服务；保持打开单个文件的启动与资源预算不退化。
+后续按用户反馈安排 Markdown/图片/PDF 预览、目录搜索、更完整 CSV 操作、JSON 结构编辑、多光标、更多语言的折叠以及可选语言服务。继续控制单个文件的启动耗时与资源占用。

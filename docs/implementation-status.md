@@ -214,7 +214,7 @@ is accepted.
    accessibility coverage, minimum-system checks and the separately identified
    signing/distribution work. Re-measure package size with every added resource.
 
-This sequence changes priority, not scope. PDF/image previews, Markdown
-rendering, folder search, bulk CSV operations, JSON structural editing,
-multicursor/folding, a terminal, project indexing, plugins, AI, and LSP remain
-later work as specified; they are not prerequisites invented by this audit.
+The October review deferred PDF and image previews, Markdown rendering,
+folder search, bulk CSV operations, JSON structural editing, multiple
+cursors, folding, a terminal, project indexing, plugins, AI and LSP.
+In December, source folding shipped locally for JSON, JSONC and YAML.

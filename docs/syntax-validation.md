@@ -1,5 +1,16 @@
 # Basic syntax coloring validation
 
+## YAML list items and block text, 2026-12-30
+
+At `7db79ae` a multiline value such as `- run: |-` takes its indentation
+from the key following the dash. The next key at the same indentation,
+such as `env`, resumes normal coloring and can be folded independently.
+A bare `- |` takes its indentation from the dash. Tests also cover a
+tagged folded scalar and mapping-like punctuation inside literal text.
+The installed app and Finder Space both exposed the seven expected
+headers in a sample containing all three forms. Script text generated
+no false fold controls.
+
 ## Configuration, SQL and markup, 2026-12-30
 
 The editor and preview share independent, bounded source scanners for YAML,

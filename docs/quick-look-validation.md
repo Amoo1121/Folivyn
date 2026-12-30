@@ -7,16 +7,19 @@ Finder Space. The preview showed the read-only header and expanded
 source. Clicking the chevron at `stations` hid 13 lines and kept
 `archive` visible. Moving to `Forecast.json` opened a fresh preview.
 Folding `readings` hid eight lines while the closing bracket and
-`alert` remained visible. The input checksums were unchanged.
+`alert` remained visible. In the same panel, moving back and forth
+could restore the folded JSON while the YAML retained its own state.
+Closing the panel and pressing Space on the JSON again started fully
+expanded. All five input checksums were unchanged.
 
 The extension shares the editor's paragraph filter and indentation
 guides. Its source remains selectable and read-only. The same controller
 supports JSONC when macOS passes it such a file. Provider selection for
 `.jsonc` was not established by the JSON and YAML checks. The extension
 keeps the 200 KiB and 2,000-line prefix limits. The controller test
-switches files without closing the controller and verifies the next
-file opens fully expanded. The two network-denied runs exercise the
-controller directly. Finder was checked separately.
+verifies that each new file request starts expanded. Finder may also
+reuse a live view without sending another request. The two network-denied
+runs exercise the controller directly. Finder was checked separately.
 
 The opt-in render check switches from a truncated Python example to
 a complete YAML document in the same controller. It clicks the arrow

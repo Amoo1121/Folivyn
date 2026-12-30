@@ -150,7 +150,7 @@ six per document design. `Resources/Info.plist` maps 32 declarations to
 
 ## Source folding
 
-The changes from `b93fb6d` through `0c05b0c` add a local UTF-16 scanner
+The changes from `b93fb6d` through `05a714d` add a local UTF-16 scanner
 and a TextKit 2 paragraph filter shared with Quick Look. The implementation
 uses macOS SDK interfaces for text layout, controls and accessibility.
 No parser, grammar, example implementation or third-party package was

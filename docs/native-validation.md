@@ -2,20 +2,20 @@
 
 ## Local build and tests, 2026-12-30
 
-Suite revision `eca7910`, application sources `836c67d`. Apple M4,
-macOS 26.5.1, Xcode 26.6, Apple Swift 6.3.3. Reproduce with `./scripts/verify-local.sh` after closing the generated
-app. All four processes completed the same XCTest suite with zero failures
+Application and suite revision `05a714d` on Apple M4, macOS 26.5.1,
+Xcode 26.6 and Apple Swift 6.3.3. Reproduce with `./scripts/verify-local.sh`
+after closing the generated app. All four processes completed the same XCTest suite with zero failures
 and no skipped tests. Opt-in timing diagnostics are run separately.
 
 | Process | XCTest cases | Elapsed suite time |
 | --- | ---: | ---: |
-| Debug | 468 | 40.6 s |
-| Release | 468 | 37.1 s |
-| Release, network denied, English | 468 | 36.5 s |
-| Release, network denied, Simplified Chinese | 468 | 37.6 s |
+| Debug | 491 | 43.3 s |
+| Release | 491 | 40.5 s |
+| Release, network denied, English | 491 | 40.9 s |
+| Release, network denied, Simplified Chinese | 491 | 41.2 s |
 
 The two sandboxed processes selected the requested interface language and
-ran the six preview-controller tests as part of the suite. The controller
+ran the seven preview-controller tests as part of the suite. The controller
 uses the same Swift source as the standalone extension. [Finder checks](quick-look-validation.md)
 record separate, interactive tests and provider selection. The [performance
 report](resource-validation.md) distinguishes offscreen measurements,
@@ -26,17 +26,17 @@ as errors. A separate Release build in Swift 6 mode with warnings as
 errors also passed. The package retains its Swift 5 language setting.
 Neither command exercises older SDKs.
 
-The release arm64 bundle contained 22 files, including the nested Quick
-Look extension and application icon, totaling 2,295,314 bytes (2.19 MiB).
-Disk allocation was 2,304 KiB. Strict signature checks passed for the
+The release arm64 bundle contained 51 files, including the nested Quick
+Look extension, app icon and Finder artwork, totaling 2,931,168 bytes
+(2.80 MiB). Disk allocation was 2,976 KiB. Strict signature checks passed for the
 app and extension. The root and bundled MIT licenses matched byte for
 byte. The extension had its sandbox and user-selected read-only
 entitlements. Both executables linked only to system libraries.
 
 | Local executable | SHA-256 |
 | --- | --- |
-| Folivyn | `d120e44a1141c48cefdfb4fe8f0abf5a8df93bddd8c7ac1327ba44a5cce46940` |
-| FolivynPreview | `e4ad8d59712aa22c35a15ab369cb934c6a567254dd66f3c07c0038470a95a135` |
+| Folivyn | `c70a099895e510d902f379896e6c512595a6d7a43fe887aa6900c0ec603d19fa` |
+| FolivynPreview | `b68714a11bf1df70ead11e936435aa4e83a8963e9133ac613bba0724870728d5` |
 
 The local signature is ad hoc. Developer ID distribution, notarization,
 macOS 14, full VoiceOver workflows, cold storage and end-to-end
@@ -46,15 +46,98 @@ cover another session with two file drops after the tab strip changes.
 File replacement still has a final filesystem race.
 See the [acceptance map](implementation-status.md) for other limits.
 
+## Source folding, 2026-12-30
+
+`SourceFoldMapTests` and `FoldingTextViewTests` exercise JSON, JSONC
+and YAML. The editor and preview filter whole paragraphs in TextKit 2.
+The original UTF-16 offsets and text storage remain available for saving,
+recovery, line numbers and undo. The tests cover editing above a closed
+block, undo inside it, line-ending conversion, deleting at both boundaries,
+reloading, Find and Go to Line. Saving and recovery checks include CRLF,
+combined accents, Chinese and emoji. The [syntax checks](syntax-validation.md)
+include the boundary between a YAML script and a sibling setting.
+
+In a network-denied Simplified Chinese window, folding to the second
+level in `Harbors.yaml` collapsed `notifications` and `stations`.
+Clicking **13 行** and **3 行** restored the two regions. The JSON tab
+retained its own folds when moving between files. `⌥⌘[` and
+`⌥⌘]` worked on the active source. In English, finding
+`humidity` revealed the hidden match on line 14 while the native Find
+bar remained open. Another block stayed folded.
+
+In the installed Simplified Chinese build, `Steps.yaml` exposed seven
+headers. Folding `env` left `metadata` visible. Collapsing and reopening
+the parent kept `env` closed. Finder Space showed the same file with
+seven expanded titles. Folding just `env` there left the editor state
+independent. This sixth fixture also kept its original checksum.
+
+Early accessibility actions changed the view but reported a failure to
+the client. The updated control design exposes the visible native buttons
+in line order. In the English installed app and an isolated Chinese build
+the YAML example had eleven such buttons. Folding at line 8 left four,
+including the command to unfold at line 8. Expanding restored the children.
+The [Finder preview](quick-look-validation.md) supplied the same controls.
+These were accessibility API checks. A full VoiceOver reading pass remains
+open.
+
+A magnified layout could lose a just-clicked header. Arrow and count
+hit tests now cover 90%, 100% and 150% zoom. A separate case folds a
+4,000-line block near its end. Another folds 800 siblings, scrolls one
+page and jumps to line 1,599 with three different endings. Before the
+fix a page request could move only 59 of 440 points. Asking TextKit to
+lay out a zero-length position at the filtered end restores its estimate.
+
+### Boundary probes
+
+Additional optimized, offscreen checks on this Mac used generated text.
+A temporary harness tried 12,000 combinations of punctuation, quoted
+text, line breaks, emoji and non-Latin characters in each of the three
+languages. It checked parent containment, source offsets, and paragraph
+boundaries on the 7,347 inputs with detected blocks. A fold map only
+describes display ranges. It cannot certify that an input is valid.
+
+Over 25 runs, median indexing took 3.4 ms for 50,000 lines of YAML
+(25,000 two-line records) and 1.9 ms for 50,000 lines of JSON. Adding
+one line disabled folding. Separate scanner probes covered the
+1,048,576 UTF-16 unit limit and the 128-level JSON nesting limit, with
+no index produced at one unit or level over the limit.
+
+The AppKit probe used a 730 × 500 point offscreen window with networking
+denied. A fold of all 25,000 YAML siblings took 9.9–11.4 ms across four
+calls. Eight 400-point scrolls advanced the clip view by 3,200 points.
+The final record was reachable. A single block hiding 49,998 lines took
+184.5 ms on the first collapse and 91.8–95.0 ms on the following two.
+Very large single blocks can still cause a noticeable pause. These figures
+cover the command and layout calls on one machine. They exclude screen
+presentation, and the sample sizes are too small for a latency guarantee.
+
 ## Installed application, 2026-12-30
 
 The app in `~/Applications` matched the verified bundle byte for byte.
-The 78 extension probes still resolved to the same installed applications
-after the update. Folivyn handled 51, with one installed bundle URL.
-The remaining 27 kept their previous handlers, including the system
-video types for `.ts` and `.mts`. PlugInKit listed one enabled Folivyn
-preview provider. Finder's application preview displayed the new F
-and indigo cursor. The packaged icon matched an independent local build.
+The 78 extension probes resolved to the same installed applications
+before and after this update. Folivyn handled 51 with a single installed
+bundle URL. The other 27 retained their previous handlers, including
+the video types for `.ts` and `.mts`. PlugInKit listed one enabled
+Folivyn preview provider.
+
+The graphite F and indigo pencil appear in the editor, the Dock icon and
+the [document lineup](images/documents.png). All 32 document declarations
+reference packaged icons and use `Alternate` priority. The 29 unique
+document icon files occupy 427,725 bytes. Each has 16, 32 and 128 point
+representations at both scales. The app icon has ten representations.
+
+For all 51 handled probes, `NSWorkspace` returned the branded artwork at
+16, 32 and 48 pixels. A separate 112-pixel comparison initially matched
+the bundled render in 40 cases. All 51 matched on the final check.
+Finder's own list view still displayed the new marks on 14 of 18 examples.
+JSON and Python showed earlier app icons, while Markdown and CSV showed
+generic file icons. In icon view,
+`Harbors.yaml` showed its new page and label, while the four other files
+in that folder had content thumbnails. Finder may use thumbnails or
+earlier icons independently of the current default application. This
+check did not restart Finder, clear system caches or change file icons.
+
+### Earlier checks on the same date
 
 Finder Space showed Folivyn's read-only source preview for `Weather.py`
 and `Forecast.json`. Opening the Python sample through Finder replaced
