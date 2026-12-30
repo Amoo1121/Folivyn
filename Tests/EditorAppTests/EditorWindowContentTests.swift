@@ -208,6 +208,41 @@ final class EditorWindowContentTests: XCTestCase {
     }
 
     @MainActor
+    func testFourCommonFilenamesFitTheNarrowWindowBeforeUsingTheTabList() async throws {
+        try withWindow { window, tabs, content, folder in
+            var sessions = [EditorSession]()
+            for name in ["Journal.md", "Cities.csv", "Forecast.json", "Weather.py"] {
+                let file = try DocumentFile.save("", to: folder.appendingPathComponent(name), encoding: .utf8)
+                let session = EditorSession(file: file)
+                sessions.append(session)
+                tabs.add(session)
+                content.refresh(session, in: tabs, recoveryUnavailable: false)
+            }
+            let active = try XCTUnwrap(tabs.current)
+            for width in [600, 940, 600] {
+                window.setContentSize(NSSize(width: width, height: 410))
+                window.layoutIfNeeded()
+                content.layoutSubtreeIfNeeded()
+                XCTAssertFalse(content.strip.overflows)
+                XCTAssertEqual(content.strip.visibleTabs, sessions.map(\.id))
+                XCTAssertEqual(content.strip.selected, active.id)
+            }
+            let next = EditorSession()
+            tabs.add(next)
+            content.refresh(next, in: tabs, recoveryUnavailable: false)
+            content.layoutSubtreeIfNeeded()
+            XCTAssertTrue(content.strip.overflows)
+            XCTAssertTrue(content.strip.visibleTabs.contains(next.id))
+            tabs.remove(next)
+            tabs.focus(active.id)
+            content.refresh(active, in: tabs, recoveryUnavailable: false)
+            content.layoutSubtreeIfNeeded()
+            XCTAssertEqual(content.strip.visibleTabs, sessions.map(\.id))
+            XCTAssertFalse(content.strip.overflows)
+        }
+    }
+
+    @MainActor
     func testOverflowRevealsTheChosenFileAndPreservesTheExistingSource() async throws {
         try withWindow { window, tabs, content, folder in
             var ids = [UUID]()

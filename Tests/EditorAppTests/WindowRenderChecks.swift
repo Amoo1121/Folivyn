@@ -144,6 +144,17 @@ final class WindowRenderChecks: XCTestCase {
         let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
         let filename = (chosen as NSString).deletingPathExtension.lowercased() + ".png"
         try png.write(to: output.appendingPathComponent(filename), options: .withoutOverwriting)
+        if example == .code {
+            window.setContentSize(NSSize(width: 600, height: 384))
+            window.layoutIfNeeded()
+            content.layoutSubtreeIfNeeded()
+            XCTAssertEqual(content.strip.visibleTabs, documents.sessions.map(\.id))
+            let area = content.bounds
+            let compact = try XCTUnwrap(content.bitmapImageRepForCachingDisplay(in: area))
+            content.cacheDisplay(in: area, to: compact)
+            let bytes = try XCTUnwrap(compact.representation(using: .png, properties: [:]))
+            try bytes.write(to: output.appendingPathComponent("weather-compact.png"), options: .withoutOverwriting)
+        }
     }
 
     private static let files: [(String, String)] = [

@@ -96,10 +96,16 @@ final class DocumentTabStrip: NSView {
     override func layout() {
         super.layout()
         let height = bounds.height
+        // Use the side padding before hiding an otherwise readable tab.
+        // Keep normal spacing if the tab list will be needed either way.
+        let natural = entries.values.reduce(CGFloat(49)) { $0 + $1.desiredWidth + 2 }
+        let compact = natural > bounds.width && natural - CGFloat(order.count) * Entry.trim <= bounds.width
         var end: CGFloat = 0
         for id in order {
             guard let entry = entries[id] else { continue }
-            let frame = NSRect(x: end, y: 0, width: entry.desiredWidth, height: height)
+            entry.compact = compact
+            let width = entry.desiredWidth - (compact ? Entry.trim : 0)
+            let frame = NSRect(x: end, y: 0, width: width, height: height)
             // Save As can widen this tab or disambiguate an earlier name.
             // A dirty badge change should preserve a manual scroll.
             if id == selected, entry.frame != frame { revealCurrent = true }
@@ -215,6 +221,14 @@ private final class InsertionMarker: NSView {
 @MainActor
 private final class Entry: NSView, NSDraggingSource {
     static let dragType = NSPasteboard.PasteboardType("io.github.amoo1121.Folivyn.tab")
+    static let trim: CGFloat = 8
+    var compact = false {
+        didSet {
+            guard compact != oldValue else { return }
+            needsLayout = true
+            needsDisplay = true
+        }
+    }
     private(set) var tab: DocumentTabs.Tab
     private let button = TabButton()
     private let dismiss = SymbolButton("xmark", label: "", size: 19, glyphSize: 10)
@@ -307,7 +321,7 @@ private final class Entry: NSView, NSDraggingSource {
     override func layout() {
         super.layout()
         button.frame = bounds
-        dismiss.frame.origin = NSPoint(x: bounds.maxX - 26, y: floor((bounds.height - dismiss.size) / 2))
+        dismiss.frame.origin = NSPoint(x: bounds.maxX - (compact ? 23 : 26), y: floor((bounds.height - dismiss.size) / 2))
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -326,7 +340,7 @@ private final class Entry: NSView, NSDraggingSource {
         }
         if let symbol {
             let factor = min(16 / symbol.size.width, 16 / symbol.size.height, 1)
-            let rect = NSRect(x: 12, y: floor(bounds.midY - symbol.size.height * factor / 2),
+            let rect = NSRect(x: compact ? 9 : 12, y: floor(bounds.midY - symbol.size.height * factor / 2),
                               width: symbol.size.width * factor, height: symbol.size.height * factor)
             let tint = tab.diskChanged ? EditorTheme.warning : (selected ? EditorTheme.ink : EditorTheme.secondary)
             EditorSymbol.draw(symbol, in: rect, color: tint)
@@ -334,8 +348,8 @@ private final class Entry: NSView, NSDraggingSource {
         let text = NSMutableAttributedString(attributedString: label)
         text.addAttribute(.foregroundColor, value: selected ? EditorTheme.ink : EditorTheme.secondary,
                           range: NSRange(location: 0, length: text.length))
-        text.draw(in: NSRect(x: 34, y: floor(bounds.midY - label.size().height / 2),
-                             width: bounds.width - 64, height: ceil(label.size().height)))
+        text.draw(in: NSRect(x: compact ? 29 : 34, y: floor(bounds.midY - label.size().height / 2),
+                             width: bounds.width - 64 + (compact ? Self.trim : 0), height: ceil(label.size().height)))
     }
 
     @objc private func selectTab() { activate?(tab.id) }

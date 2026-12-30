@@ -34,7 +34,7 @@ for language in en zh-Hans; do
         render "$example" EditorAppTests.WindowRenderChecks/testEditorWindow
     done
     render QuickLook QuickLookControllerTests.PreviewRenderChecks/testPreviewWindow
-    for file in welcome weather cities forecast stations quick-look-light quick-look-dark; do
+    for file in welcome welcome-compact weather weather-compact cities forecast stations quick-look-light quick-look-dark; do
         [[ -s "$output/$language/$file.png" ]] || exit 1
     done
 done
