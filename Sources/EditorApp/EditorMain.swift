@@ -443,6 +443,12 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         _ = current?.presentation?.setShowsStructure(sender.selectedSegment == 1)
         refresh()
     }
+    @objc func openRecentFromWelcome(_ sender: NSButton) {
+        guard documents.canNavigate(), let current, documents.isEmptyLaunchTab(current),
+              !content.hint.isHidden, sender === content.hint.recentButton else { return }
+        recentFiles.menu.popUp(positioning: nil, at: NSPoint(x: 0, y: -4), in: sender)
+    }
+
     @objc func openDocument() {
         guard window.attachedSheet == nil else { return }
         let panel = NSOpenPanel()

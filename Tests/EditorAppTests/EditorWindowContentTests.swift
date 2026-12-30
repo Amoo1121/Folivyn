@@ -18,6 +18,13 @@ final class EditorWindowContentTests: XCTestCase {
             let button = hint.openButton
             let click = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: content)
             XCTAssertTrue(hint.hitTest(click) === button)
+            let recent = hint.recentButton
+            let center = recent.convert(NSPoint(x: recent.bounds.midX, y: recent.bounds.midY), to: content)
+            XCTAssertTrue(hint.hitTest(center) === recent)
+            XCTAssertEqual(recent.action, #selector(EditorApplication.openRecentFromWelcome(_:)))
+            XCTAssertTrue(content.bounds.contains(center))
+            XCTAssertEqual(recent.title, L10n.text(.openRecent))
+            XCTAssertEqual(recent.accessibilityLabel(), L10n.text(.openRecent))
             XCTAssertNil(hint.hitTest(NSPoint(x: click.x, y: click.y + 60)))
             XCTAssertTrue(window.firstResponder === blank.textView)
             XCTAssertEqual(button.action, #selector(EditorApplication.openDocument))
@@ -25,6 +32,7 @@ final class EditorWindowContentTests: XCTestCase {
                                          replacementRange: NSRange(location: NSNotFound, length: 0))
             XCTAssertTrue(blank.textView.hasMarkedText())
             XCTAssertTrue(hint.isHidden)
+            XCTAssertNil(hint.hitTest(center))
             XCTAssertFalse(tabs.isEmptyLaunchTab(blank))
             blank.textView.insertText("你", replacementRange: NSRange(location: NSNotFound, length: 0))
             XCTAssertEqual(blank.textView.string, "你")

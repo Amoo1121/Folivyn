@@ -95,6 +95,31 @@ final class WindowRenderChecks: XCTestCase {
             try await Task.sleep(for: .milliseconds(30))
         } while !ready() && ContinuousClock.now < deadline
         guard ready() else { return XCTFail("The example did not finish loading and highlighting") }
+        if example == .welcome {
+            // Exercise the compact height with real artwork and localized
+            // labels. Neither action should overlap the editable first line.
+            content.refresh(current, in: documents, recoveryUnavailable: false)
+            let normal = window.frame
+            window.appearance = NSAppearance(named: .darkAqua)
+            window.setFrame(NSRect(origin: normal.origin, size: NSSize(width: 600, height: 380)), display: false)
+            window.layoutIfNeeded()
+            content.layoutSubtreeIfNeeded()
+            let hint = content.hint
+            for action in [hint.openButton, hint.recentButton] {
+                let rect = action.convert(action.bounds, to: hint)
+                XCTAssertTrue(hint.bounds.contains(rect))
+                XCTAssertGreaterThanOrEqual(rect.width + 1, action.intrinsicContentSize.width)
+                let center = hint.convert(NSPoint(x: rect.midX, y: rect.midY), to: content)
+                XCTAssertTrue(hint.hitTest(center) === action)
+            }
+            let rect = content.bounds
+            let rep = try XCTUnwrap(content.bitmapImageRepForCachingDisplay(in: rect))
+            content.cacheDisplay(in: rect, to: rep)
+            let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+            try png.write(to: output.appendingPathComponent("welcome-compact.png"), options: .withoutOverwriting)
+            window.appearance = NSAppearance(named: .aqua)
+            window.setFrame(normal, display: false)
+        }
         if let csv = current.presentation?.csv {
             XCTAssertTrue(csv.setFirstRowAsHeader(true))
             csv.tableView.selectRowIndexes([1], byExtendingSelection: false)
