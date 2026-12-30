@@ -2,17 +2,17 @@
 
 ## Local build and tests, 2026-12-30
 
-Code revision `cff0814`. Apple M4, macOS 26.5.1, Xcode 26.6, Apple Swift
+Code revision `836c67d`. Apple M4, macOS 26.5.1, Xcode 26.6, Apple Swift
 6.3.3. Reproduce with `./scripts/verify-local.sh` after closing the generated
 app. All four processes completed the same XCTest suite with zero failures
 and no skipped tests. Opt-in timing diagnostics are run separately.
 
 | Process | XCTest cases | Elapsed suite time |
 | --- | ---: | ---: |
-| Debug | 434 | 35.8 s |
-| Release | 434 | 32.8 s |
-| Release, network denied, English | 434 | 32.9 s |
-| Release, network denied, Simplified Chinese | 434 | 33.0 s |
+| Debug | 467 | 39.6 s |
+| Release | 467 | 36.2 s |
+| Release, network denied, English | 467 | 36.3 s |
+| Release, network denied, Simplified Chinese | 467 | 36.6 s |
 
 The two sandboxed processes selected the requested interface language and
 ran the six preview-controller tests as part of the suite. The controller
@@ -27,27 +27,47 @@ errors also passed. The package retains its Swift 5 language setting.
 Neither command exercises older SDKs.
 
 The release arm64 bundle contained 22 files, including the nested Quick
-Look extension and application icon, totaling 2,418,076 bytes (2.31 MiB).
-Disk allocation was 2,424 KiB. Strict signature checks passed for the
+Look extension and application icon, totaling 2,295,314 bytes (2.19 MiB).
+Disk allocation was 2,304 KiB. Strict signature checks passed for the
 app and extension. The root and bundled MIT licenses matched byte for
 byte. The extension had its sandbox and user-selected read-only
 entitlements. Both executables linked only to system libraries.
 
 | Local executable | SHA-256 |
 | --- | --- |
-| Folivyn | `024d7fe605ef5f63b2dd72c7145716a645e14d47a48c1b7648c485a417ddbe91` |
-| FolivynPreview | `39f485e0395777a8b2ac79cddb635eb08717f8484a6de333bf8dabbeead78a85` |
+| Folivyn | `d120e44a1141c48cefdfb4fe8f0abf5a8df93bddd8c7ac1327ba44a5cce46940` |
+| FolivynPreview | `e4ad8d59712aa22c35a15ab369cb934c6a567254dd66f3c07c0038470a95a135` |
 
 The local signature is ad hoc. Developer ID distribution, notarization,
 macOS 14, full VoiceOver workflows, cold storage and end-to-end
 key-to-display latency remain unverified. [Native input checks](input-boundaries-validation.md)
-include a limited VoiceOver session and four app-local drag sessions.
+include a limited VoiceOver session. The [navigation checks](navigation-validation.md)
+cover another session with two file drops after the tab strip changes.
 File replacement still has a final filesystem race.
 See the [acceptance map](implementation-status.md) for other limits.
 
 ## Installed application, 2026-12-30
 
 The app in `~/Applications` matched the verified bundle byte for byte.
+The 78 extension probes still resolved to the same installed applications
+after the update. Folivyn handled 51, with one installed bundle URL.
+The remaining 27 kept their previous handlers, including the system
+video types for `.ts` and `.mts`. PlugInKit listed one enabled Folivyn
+preview provider. Finder's application preview displayed the new F
+and indigo cursor. The packaged icon matched an independent local build.
+
+Finder Space showed Folivyn's read-only source preview for `Weather.py`
+and `Forecast.json`. Opening the Python sample through Finder replaced
+the untouched first page. Selecting it again in the English Open Recent
+menu reused the existing tab. After a clean quit, the Simplified Chinese
+welcome menu opened the same file. The JSON preview's Open with Folivyn
+button added a second tab with a parsed tree and source focus. These
+checks used synthetic documents and separate recovery directories.
+See the [recent file tests](navigation-validation.md#recent-files-in-the-installed-app-december-30)
+for the extra restrictions observed under `sandbox-exec`.
+
+### Earlier installed checks
+
 See the [updated Finder check](quick-look-validation.md) for the new
 read-only header. At `2716cb3`, with the editor closed, Finder Space on
 a Python sample showed its source. The preview's Open with Folivyn

@@ -4,7 +4,7 @@ Folivyn uses English as its development language and includes Simplified Chinese
 
 ## December review, 2026-12-30
 
-At `cff0814` each locale has 220 interface strings, 15 file messages and six preview
+At `836c67d` each locale has 229 interface strings, 15 file messages and six preview
 strings. The property lists have matching keys and no empty translations.
 The interface and file-message tests compare format placeholders. The
 suite checks singular and plural counts in recovery, CSV, JSON and preview
@@ -14,9 +14,18 @@ status, plus localized suggested names for unsaved files.
 and partial preview views in both languages with networking denied.
 The Quick Look controller also switched between a 320-point light view
 and a 560-point dark view without a change to system settings. The title,
-partial warning and footer fit in both languages. The six editor images in the [English](../README.md) and
+partial warning and footer fit in both languages. The eight editor images in the
+[English](../README.md) and
 [Simplified Chinese](../README.zh-CN.md) guides matched that output
 byte for byte.
+
+`StatusBarAlignmentTests` draws matching labels and measures the center
+of the painted text. Before the change, encoding and line endings sat
+two points above the buttons. The test now checks a half-point tolerance
+at 980 points in light mode with `UTF-8` and at 600 points in dark mode
+with `纯文本`. Matching the letters separates layout errors from differences
+between Chinese and Latin glyphs. The installed Chinese window also
+showed the line, column, LF, UTF-8 and Python controls together.
 
 Run `./scripts/verify-local.sh` with Xcode to exercise both language
 preferences in separate network-denied Release processes. The tests

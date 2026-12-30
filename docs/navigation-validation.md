@@ -23,6 +23,25 @@ Tests compare incremental results to full scans at every range of small
 mixed-ending examples. A 10 MiB AppKit test checks immediate offsets,
 a subsequent new line, and refusal to overwrite the original after growth.
 
+## Recent files in the installed app, December 30
+
+The first page and File menu use the same macOS recent document list.
+With `836c67d` launched normally, an open from Finder appeared in English.
+Choosing it again left one tab. After quitting and changing the launch
+language to Simplified Chinese, the first page opened the same Python
+file. The menu reflects a fresh system snapshot when requested.
+
+With `sandbox-exec` denying all networking, existing recent entries
+still opened, including a JSON document with its tree. The menu did
+not acquire a newly opened CSV. Opening that CSV in a normal launch
+added it. A second comparison used one Markdown file. It stayed
+absent with IP traffic denied and with an allow-default sandbox.
+Launching the executable directly without `sandbox-exec` added it.
+The control reproduced the difference without any network deny rule.
+The automated tests use an injected history to exercise registration,
+deduplication, system limits and clearing. No test cleared the real
+history. The application stores no second list of file paths.
+
 ## Moving tabs and reading text, December 30
 
 A network-denied application window opened Markdown, CSV, JSON and
