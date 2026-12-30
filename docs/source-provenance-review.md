@@ -99,3 +99,14 @@ from AppKit by name at runtime. These remain platform resources.
 The generated icon was checked at small and large sizes and extracted back
 from the application bundle. This describes the implementation and inputs,
 without making a claim about similarity to every existing product mark.
+
+## Editor examples
+
+The README images in `docs/images` are documentation only. The icon is
+a PNG from the local icon generator. The other images show the app's
+own tab strip, editor area and status bar. The native window title bar
+and desktop are outside the capture. `scripts/render-examples.sh` runs
+`WindowRenderChecks` with network access denied, using the Python, CSV
+and JSON samples in that test file. All sample readings are invented.
+AppKit supplies standard system controls and typography at render time.
+No screenshots of third-party apps or user documents were used.

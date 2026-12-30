@@ -1,10 +1,14 @@
-# Folivyn
+<img src="docs/images/folivyn.png" alt="" width="80">
 
-Folivyn is a lightweight, native text and code editor for macOS. Open a file, make your changes, and get on with your day.
+# Folivyn
 
 **English** · [简体中文](README.zh-CN.md)
 
-Folivyn is a personal project that is actively being improved. Feedback, bug reports, and ideas are welcome in [GitHub Issues](https://github.com/Amoo1121/Folivyn/issues).
+Folivyn is a lightweight, native code and text editor for macOS. Open a script from Finder, correct a cell in a CSV, or trace a JSON value back to its source. Everything works offline.
+
+![Python source with syntax colors, four file tabs and the current line highlighted](docs/images/code.png)
+
+Folivyn is a personal open-source project under active development. [Report a bug or suggest an improvement](https://github.com/Amoo1121/Folivyn/issues).
 
 ## Features
 
@@ -14,10 +18,10 @@ Folivyn is a personal project that is actively being improved. Feedback, bug rep
 - **Everyday code editing.** Logical line numbers, jump to line, per-tab language selection, multiline indentation, line-comment toggling, current-line shading, and bounded bracket hints.
 - **Find and replace.** Use the native find bar for literal search, next/previous matches, and replacement within the current tab.
 - **Finder Quick Look.** The bundled extension provides a read-only, syntax-colored source preview. Python, JSON, Swift, Go, and Rust have been verified through Finder's Space key; provider selection for other types depends on macOS and installed apps.
-- **CSV and TSV tables.** Read string-valued cells, choose comma or tab delimiters, use an optional display header, and edit one cell through the document's existing undo history.
+- **CSV and TSV tables.** Read fields as text and edit cells with the same Undo history as the source. Switch delimiters and toggle a display header without changing the file.
 - **JSON navigation.** Browse a collapsible tree beside the source, search keys and values, and copy unambiguous JSON Pointers. Duplicate keys and original number spellings remain intact.
 - **Local draft recovery.** Periodic snapshots of unsaved text can be restored as independent tabs after an interrupted session, without overwriting the original files.
-- **Bounded file previews.** Larger files open with an explicit read-only prefix. For binary or invalid text, open with the default application or reveal the file in Finder when Folivyn is already the default.
+- **Bounded file previews.** Search the start of a large log in a clearly marked read-only preview. For binary or invalid text, open with the default application or reveal the file in Finder when Folivyn is already the default.
 - **Careful file handling.** Preserve supported encodings, byte-order marks, and line endings. Check for external changes before saving and report conflicts.
 - **Fully offline.** Editing and highlighting work without an account, connection, or downloaded language packs. No telemetry or online services.
 - **Native and compact.** Built with Swift and AppKit, using macOS system frameworks and no third-party packages.
@@ -34,6 +38,10 @@ open "build/Folivyn.app"
 ```
 
 The script builds an arm64 release app and signs it locally. It selects `/Applications/Xcode.app` when available; set `DEVELOPER_DIR` to use another Xcode installation. The local build is not notarized by Apple.
+
+### Open files from Finder
+
+For daily use, copy `build/Folivyn.app` to `~/Applications` and open it there once. To make it your editor for a file type, select a sample in Finder, press `⌘I`, choose **Open with → Folivyn**, then **Change All**. Check the file kind first. For example, macOS may treat `.ts` as video even when the file contains TypeScript. You can always open an individual file from Folivyn with `⌘O`.
 
 ## Using the editor
 
@@ -53,7 +61,9 @@ The script builds an arm64 release app and signs it locally. It selects `/Applic
 
 The Tabs menu lists every open file. Tabs with the same name show the folders that distinguish them. Hover over a file tab to see its full path.
 
-A dot next to a tab's name indicates unsaved changes. The status bar shows its encoding, language, path, and any detected external changes. Local file events update the external-change indicator, including atomic replacements. The app also checks when becoming active and before saving; reloading is manual.
+A dot marks unsaved changes. The status bar shows the document’s encoding, language, path and any detected external changes. Local file events update the external-change indicator, including atomic replacements. The app also checks when becoming active and before saving; reloading is manual.
+
+Click the path in the status bar to reveal the file in Finder, the line and column to jump to another line, or the language to change syntax highlighting. Columns and selections count characters. If the text from the line start through the end of the selection exceeds 4,096 UTF-16 units, the bar switches to UTF-16 counts and labels them.
 
 ### Languages
 
@@ -69,7 +79,7 @@ English is the default language. Simplified Chinese is included. The interface f
 - JSON trees support **1 MiB** of decoded UTF-8 text, **128 nested containers**, and **100,000 values**. Trees are read-only; edit the source to change JSON. Invalid or over-budget structures keep their source editable. JSONC remains source-only.
 - Quick Look reads at most **200 KiB** of encoded text or **2,000 lines**, marks truncated previews, and rejects invalid encoding or binary controls. It never edits or runs the file.
 
-The main window also offers read-only previews bounded to **200 KiB** or **2,000 lines** for larger files. Preview tabs cannot be edited, saved, or saved as; Reload reads a new prefix. Binary or invalid text is shown as unavailable without replacement decoding. Symbolic links are saved through to their targets; files with multiple hard links must be saved to a new location. Saving checks for external changes, but simultaneous writes by other processes can still race the final check and replacement.
+The main window also offers read-only previews bounded to **200 KiB** or **2,000 lines** for larger files. Use `⌘F` to search only the displayed text. Reload reads a fresh preview. Editing, replacement and saving are disabled. Binary or invalid text is shown as unavailable without replacement decoding. Symbolic links are saved through to their targets; files with multiple hard links must be saved to a new location. Saving checks for external changes, but simultaneous writes by other processes can still race the final check and replacement.
 
 ### Finder preview
 
@@ -77,9 +87,19 @@ Launch the built app once, then select a supported file in Finder and press Spac
 
 ### Structured files
 
-CSV and TSV open in Table view. Double-click an existing cell to edit its full value, including embedded line breaks, then choose Apply. The display uses `↵` for line breaks; the file keeps its original text. Use Source to edit text directly. Switching views, changing the delimiter, or using the first row as a header never rewrites the file.
+#### CSV and TSV
 
-JSON opens with Source and Tree side by side. Selecting a node locates its exact source token; selecting source text locates its containing node. Search the tree, then use Previous or Next to navigate results. Duplicate paths disable Copy JSON Pointer because they do not identify one unique value.
+Nonempty files open as tables. Use the arrow keys to select an existing cell and press `Return`, or double-click it. Edit the full value, including embedded line breaks, then press `⌘Return` to apply. The table shows embedded line breaks as `↵`. Changing the delimiter or using the first row as a header only affects the view.
+
+![A CSV with the header row enabled and a temperature cell selected](docs/images/csv.png)
+
+Empty files open in Source so you can start typing. Choose **Show in Source** to locate a cell in the original text. `⌘F` also switches to Source.
+
+#### JSON
+
+Drag the divider to give the source or tree more room. Select a tree node to locate its exact token or select source text to reveal its containing node. Search keys and values, then press `Return` or `⇧Return` to step through matches. **Copy JSON Pointer** is disabled for ambiguous paths through duplicate keys.
+
+![A temperature selected in both JSON source and its tree, with the full pointer below](docs/images/json.png)
 
 ### Everyday editing
 
@@ -140,6 +160,8 @@ For the full local check, quit any running copy of `build/Folivyn.app` first. Th
 ```
 
 This runs Debug and Release, repeats the Release tests with networking denied in English and Simplified Chinese, and checks concurrency warnings, signing, bundled resources, linked libraries and size. Launch the rebuilt app once before testing Space in Finder. The automated tests exercise the preview controller directly. Finder chooses which provider handles each file.
+
+Run `./scripts/render-examples.sh` to render the editor examples in both languages from synthetic files. It prints a new output directory under `build/RenderChecks`.
 
 `EditorApp` owns the AppKit interface. `EditorUI` provides shared highlighting and translations. `EditorCore` handles files and text models. `QuickLookController` lets the tests exercise the extension source. See the [architecture review](docs/architecture-review.md) for design decisions and their trade-offs.
 
