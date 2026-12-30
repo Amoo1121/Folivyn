@@ -24,7 +24,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         didSet {
             syntax.highlight(textView: textView, fileURL: formatURL, override: languageOverride)
             decorations?.refresh()
-            changed?()
+            changed?(.presentation)
         }
     }
     private(set) var presentation: DocumentPresentation?
@@ -42,10 +42,12 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         set { savedText = SavedText(newValue) }
     }
     var diskChanged = false
-    var changed: (() -> Void)?
+    // Notify the window once per source or baseline transaction. It can
+    // share a single exact comparison with draft scheduling in that call.
+    enum Change { case presentation, workingCopy }
+    var changed: ((Change) -> Void)?
     var selectionChanged: (() -> Void)?
     var sourceChanged: (() -> Void)?
-    var recoveryChanged: (() -> Void)?
     var rejectedLongLine: (() -> Void)?
     private(set) var recoveryOriginPath: String?
     private(set) var recoveryEncoding: TextFileEncoding?
@@ -132,7 +134,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         scrollView.verticalRulerView = lineRuler
         scrollView.hasVerticalRuler = true
         scrollView.rulersVisible = true
-        lineRuler.onIndexChange = { [weak self] in self?.changed?() }
+        lineRuler.onIndexChange = { [weak self] in self?.changed?(.presentation) }
         lineRuler.refresh()
         if !isReadOnly && !horizontal {
             decorations = EditorDecorations(textView: textView, snapshot: { [weak self] in
@@ -147,7 +149,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         item.view = presentation?.view
         sourceChanged = { [weak self] in self?.presentation?.sourceDidChange() }
         item.label = name
-        syntax.onSpanLimit = { [weak self] in self?.changed?() }
+        syntax.onSpanLimit = { [weak self] in self?.changed?(.presentation) }
         syntax.highlight(textView: textView, fileURL: formatURL, override: languageOverride)
     }
 
@@ -188,8 +190,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         decorations?.refresh()
         lineRuler.refresh()
         sourceChanged?()
-        recoveryChanged?()
-        changed?()
+        changed?(.workingCopy)
     }
 
     /// Recovery always creates an independent unsaved document. The origin is
@@ -310,8 +311,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         decorations?.refresh()
         presentation?.configure()
         fileObservation?.updateURL()
-        recoveryChanged?()
-        changed?()
+        changed?(.workingCopy)
     }
 
     func startFileObservation() {
@@ -330,7 +330,6 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         changed = nil
         selectionChanged = nil
         sourceChanged = nil
-        recoveryChanged = nil
         rejectedLongLine = nil
         textView.delegate = nil
         NotificationCenter.default.removeObserver(self, name: nil, object: undoStack)
@@ -358,7 +357,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         let different = result != check.baseline
         guard diskChanged != different else { return }
         diskChanged = different
-        changed?()
+        changed?(.presentation)
     }
 
     func reload(_ loaded: LoadedTextFile, longLines: Bool? = nil) {

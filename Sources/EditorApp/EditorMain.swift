@@ -313,18 +313,13 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
                 self.showMessage(L10n.text(.longLineTitle), L10n.text(.longLineRejected))
             }
         }
-        session.changed = { [weak self, weak session] in
+        session.changed = { [weak self, weak session] change in
             guard let session else { return }
-            self?.refresh(session)
+            self?.refresh(session, change: change)
         }
         session.selectionChanged = { [weak self, weak session] in
             guard let self, let session, session === current else { return }
             content.status.updatePosition(for: session)
-        }
-        session.recoveryChanged = { [weak self, weak session] in
-            guard let self, let session, !session.isReadOnly else { return }
-            if session.needsRecovery { recovery?.schedule(documentID: session.id) }
-            else { recovery?.clear(documentID: session.id) }
         }
         session.startFileObservation()
         documents.add(session, select: select, isLaunchTab: isLaunchTab)
@@ -349,10 +344,17 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         if let session = current { window?.makeFirstResponder(session.presentation?.preferredResponder) }
     }
 
-    private func refresh(_ changedSession: EditorSession? = nil) {
+    private func refresh(_ changedSession: EditorSession? = nil, change: EditorSession.Change = .presentation) {
         guard let session = changedSession ?? current else { return }
+        // This result never survives the synchronous update. Save, close,
+        // reload and the eventual draft capture still check live storage.
+        let dirty = session.dirty
+        if change == .workingCopy, !session.isReadOnly {
+            if session.saveRequest != nil || dirty { recovery?.schedule(documentID: session.id) }
+            else { recovery?.clear(documentID: session.id) }
+        }
         content.refresh(session, in: documents,
-                        recoveryUnavailable: recoveryGeneralIssue || recoveryIssues.contains(session.id))
+                        recoveryUnavailable: recoveryGeneralIssue || recoveryIssues.contains(session.id), dirty: dirty)
     }
 
     @objc func newDocument() {
@@ -490,7 +492,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
             let session = loaded.makeSession()
             addSession(session, select: select)
             if session.importEncoding == nil { recentFiles.noteSuccessfulOpen(loaded.url) }
-            else { session.recoveryChanged?() }
+            else { session.changed?(.workingCopy) }
         }
     }
 
@@ -668,10 +670,15 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
                 guard let self else { return }
                 switch event {
                 case .issue(let issue):
-                    if let id = issue.documentID { recoveryIssues.insert(id) }
-                    else { recoveryGeneralIssue = true }
-                case .persisted(let id, _), .cleared(let id, _): recoveryIssues.remove(id)
-                case .closed: break
+                    if let id = issue.documentID {
+                        guard recoveryIssues.insert(id).inserted, id == current?.id else { return }
+                    } else {
+                        guard !recoveryGeneralIssue else { return }
+                        recoveryGeneralIssue = true
+                    }
+                case .persisted(let id, _), .cleared(let id, _):
+                    guard recoveryIssues.remove(id) != nil, id == current?.id else { return }
+                case .closed: return
                 }
                 refresh()
             })

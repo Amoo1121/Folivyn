@@ -63,7 +63,7 @@ enum DocumentOperations {
         } catch DocumentFileError.externalConflict(let url) {
             if request.url == session.documentURL {
                 session.diskChanged = true
-                session.changed?()
+                session.changed?(.presentation)
             }
             throw DocumentFileError.externalConflict(url)
         }

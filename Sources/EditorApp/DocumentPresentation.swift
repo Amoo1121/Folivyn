@@ -89,7 +89,7 @@ final class DocumentPresentation {
         guard show != showsStructure else { return true }
         showsStructure = show
         rebuild()
-        session.changed?()
+        session.changed?(.presentation)
         view.window?.makeFirstResponder(preferredResponder)
         return true
     }

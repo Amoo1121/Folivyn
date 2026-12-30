@@ -61,7 +61,9 @@ final class RecoveredSessionTests: XCTestCase {
         let session = EditorSession(recovered: .init(documentID: UUID(), generation: 1, text: "restored"))
         defer { dispose(session) }
         var states = [Bool]()
-        session.recoveryChanged = { [weak session] in states.append(session?.dirty == true) }
+        session.changed = { [weak session] change in
+            if change == .workingCopy { states.append(session?.dirty == true) }
+        }
         XCTAssertTrue(session.replaceSource(in: NSRange(location: 0, length: 8), expected: "restored", with: "edited", revision: session.revision, actionName: "Edit"))
         session.undoStack.undo()
         XCTAssertEqual(session.textView.string, "restored")
@@ -75,7 +77,7 @@ final class RecoveredSessionTests: XCTestCase {
 
     @MainActor
     private func dispose(_ session: EditorSession) {
-        session.recoveryChanged = nil
+        session.changed = nil
         session.presentation?.cancel()
         session.syntax.cancel()
         session.lineRuler.invalidate()

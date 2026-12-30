@@ -45,28 +45,28 @@ final class DocumentReload {
             return try reader(original)
         }
         worker = task
-        session.changed?()
+        session.changed?(.presentation)
         Task { @MainActor [weak self, weak session] in
             let result = await task.result
             guard let self, let session, session.reloadRequest === self else { return }
             self.worker = nil
             session.reloadRequest = nil
-            guard self.stillCurrent(session), isEligible() else { session.changed?(); return }
+            guard self.stillCurrent(session), isEligible() else { session.changed?(.presentation); return }
             switch result {
             case .success(let decision) where decision.url != original.url:
-                session.changed?()
+                session.changed?(.presentation)
                 complete(.failed(DocumentFileError.externalConflict(original.url)))
             case .success(.editable(let file, let horizontal)):
                 session.reload(file, longLines: horizontal)
                 complete(.applied)
             case .success(.preview):
-                session.changed?()
+                session.changed?(.presentation)
                 complete(.needsPreview)
             case .success(.imported):
-                session.changed?()
+                session.changed?(.presentation)
                 complete(.failed(DocumentFileError.unsupportedEncoding))
             case .failure(let error):
-                session.changed?()
+                session.changed?(.presentation)
                 complete(.failed(error))
             }
         }

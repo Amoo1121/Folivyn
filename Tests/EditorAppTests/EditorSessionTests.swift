@@ -5,14 +5,43 @@ import XCTest
 
 final class EditorSessionTests: XCTestCase {
     @MainActor
+    func testWorkingCopyNotificationsAreIndependentOfPresentationAndLiveSafetyChecks() throws {
+        _ = NSApplication.shared
+        let session = EditorSession()
+        defer { session.detach() }
+        var working = [Bool]()
+        var presentation = 0
+        session.changed = { [weak session] change in
+            switch change {
+            case .workingCopy: working.append(session?.needsRecovery == true)
+            case .presentation: presentation += 1
+            }
+        }
+        session.languageOverride = .plainText
+        XCTAssertEqual(presentation, 1)
+        XCTAssertTrue(working.isEmpty)
+        session.textView.insertText("abc", replacementRange: .init(location: 0, length: 0))
+        XCTAssertEqual(working, [true])
+        session.undoStack.undo()
+        XCTAssertEqual(working.last, false)
+        let count = working.count
+        // A storage mutation can precede the text delegate's callback.
+        // UI notification coalescing must never authorize a destructive action.
+        session.textView.textStorage?.replaceCharacters(in: .init(location: 0, length: 0), with: "z")
+        XCTAssertEqual(working.count, count)
+        XCTAssertTrue(session.dirty)
+        XCTAssertTrue(session.needsRecovery)
+        XCTAssertEqual(session.recoveryContent?.text, "z")
+    }
+
+    @MainActor
     func testDetachStopsPendingWorkWithoutCallingTheWindow() async throws {
         _ = NSApplication.shared
         let session = EditorSession()
         session.startFileObservation()
         let observer = try XCTUnwrap(session.fileObservation)
-        session.changed = { XCTFail("A closed tab must not update the window") }
+        session.changed = { _ in XCTFail("A closed tab must not update the window") }
         session.sourceChanged = { XCTFail("A closed tab must not refresh structured views") }
-        session.recoveryChanged = { XCTFail("A closed tab must not schedule a draft") }
         session.detach()
         session.detach()
         XCTAssertTrue(observer.isStopped)
@@ -20,7 +49,6 @@ final class EditorSessionTests: XCTestCase {
         XCTAssertNil(session.lineRuler.currentIndex)
         XCTAssertNil(session.changed)
         XCTAssertNil(session.sourceChanged)
-        XCTAssertNil(session.recoveryChanged)
     }
 
     @MainActor
@@ -57,7 +85,7 @@ final class EditorSessionTests: XCTestCase {
         let newerCheck = try XCTUnwrap(session.beginDiskChangeCheck())
         let newerResult = try DocumentFile.snapshotIfPresent(url)
         var acceptedResults = 0
-        session.changed = { acceptedResults += 1 }
+        session.changed = { _ in acceptedResults += 1 }
 
         // Explicitly reverse completion order; no scheduling or timing is required.
         session.finishDiskChangeCheck(newerCheck, result: newerResult)
@@ -78,7 +106,7 @@ final class EditorSessionTests: XCTestCase {
         let session = EditorSession(file: original)
         defer { session.detach() }
         var states: [Bool] = []
-        session.changed = { [weak session] in states.append(session?.diskChanged == true) }
+        session.changed = { [weak session] _ in states.append(session?.diskChanged == true) }
         for result in [original.diskSnapshot, nil, nil, original.diskSnapshot, original.diskSnapshot] {
             let check = try XCTUnwrap(session.beginDiskChangeCheck())
             session.finishDiskChangeCheck(check, result: result)

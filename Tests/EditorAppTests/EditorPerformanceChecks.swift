@@ -92,9 +92,12 @@ final class EditorPerformanceChecks: XCTestCase {
             let session = EditorSession(file: original)
             defer { documents.remove(session) }
             documents.add(session)
-            session.changed = { content.refresh(session, in: documents, recoveryUnavailable: false) }
             var unsaved = false
-            session.recoveryChanged = { unsaved = session.dirty }
+            session.changed = { change in
+                let dirty = session.dirty
+                if change == .workingCopy { unsaved = dirty }
+                content.refresh(session, in: documents, recoveryUnavailable: false, dirty: dirty)
+            }
             var saves: [Double] = [], captures: [Double] = []
             for index in 0..<30 {
                 try autoreleasepool {
@@ -258,8 +261,8 @@ final class EditorPerformanceChecks: XCTestCase {
         tabs.cacheDisplay(in: tabs.bounds, to: bitmap)
         try await Task.sleep(for: .milliseconds(700))
         XCTAssertEqual(session.lineRuler.currentIndex?.lineCount, 104_858)
-        // Model a window update and recovery scheduling, which both consult
-        // the same clean state. Count every synchronous read made by an edit.
+        // Count the synchronous comparison shared by a window update
+        // and its draft decision. Direct close and reload checks are separate.
         var checks = 0
         var dirtyReads = 0
         func check() {
@@ -284,12 +287,8 @@ final class EditorPerformanceChecks: XCTestCase {
         view.scrollRangeToVisible(view.selectedRange())
         XCTAssertFalse(session.dirty)
         dirtyReads = 0
-        session.changed = { check(); check(); check() }
-        session.recoveryChanged = { check() }
-        defer {
-            session.changed = nil
-            session.recoveryChanged = nil
-        }
+        session.changed = { _ in check() }
+        defer { session.changed = nil }
         sample("large-insert") { _ in
             session.undoStack.beginUndoGrouping()
             view.insertText("a", replacementRange: view.selectedRange())

@@ -62,8 +62,9 @@ final class EditorWindowContent: NSView {
         status.showOpening(url)
     }
 
-    func refresh(_ session: EditorSession, in documents: DocumentTabs, recoveryUnavailable: Bool) {
-        let dirty = session.dirty
+    func refresh(_ session: EditorSession, in documents: DocumentTabs,
+                 recoveryUnavailable: Bool, dirty knownDirty: Bool? = nil) {
+        let dirty = knownDirty ?? session.dirty
         documents.update(session, dirty: dirty)
         strip.update()
         guard let current = documents.current, let window else { return }

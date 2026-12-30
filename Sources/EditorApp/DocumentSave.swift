@@ -43,7 +43,7 @@ final class DocumentSave {
             if saved { finished() }
             return saved
         }
-        session.changed?()
+        session.changed?(.presentation)
         return true
     }
 
@@ -56,8 +56,7 @@ final class DocumentSave {
             guard session?.saveRequest === self else { return false }
             if Task.isCancelled {
                 session?.saveRequest = nil
-                session?.recoveryChanged?()
-                session?.changed?()
+                session?.changed?(.workingCopy)
                 return false
             }
             let job = Task.detached(priority: .userInitiated) { [writer, text, file] in
@@ -82,8 +81,7 @@ final class DocumentSave {
                 pending = nil
                 session.saveRequest = nil
                 if case DocumentFileError.externalConflict = error { session.diskChanged = true }
-                session.recoveryChanged?()
-                session.changed?()
+                session.changed?(.workingCopy)
                 if !(error is CancellationError) { failure(error) }
                 return false
             }
@@ -113,6 +111,6 @@ final class DocumentSave {
         pending = nil
         worker?.cancel()
         completion?.cancel()
-        session?.changed?()
+        session?.changed?(.presentation)
     }
 }
