@@ -1,5 +1,19 @@
 # Find and structured-view validation
 
+## Keeping selections through a refresh, December 30
+
+- A CSV or TSV header change tracks the first visible source record, the
+  selected record and column, and the horizontal scroll position. A narrow
+  AppKit table test changes the header preference while a parse is pending.
+- After a JSON parse, the tree uses the current source selection. A range
+  spanning multiple values reveals their smallest enclosing node. A
+  selection outside the root clears a stale pointer. The tests cover
+  moving the caret during a reparse and selecting across keys.
+- `EditorThemeTests` checks selected rows against the actual value and
+  placeholder colors. The lowest measured ratios in the selected-row
+  palette were 4.83 in light mode and 4.82 in dark mode. These checks
+  compare sRGB colors, without measuring antialiased edge pixels.
+
 ## Editor window checks, December 30, 2026
 
 The [README examples](../README.md#structured-files) show both views.

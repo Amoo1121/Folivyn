@@ -10,17 +10,51 @@ the line index after one additional character. Navigation now has
 headroom up to 12 Mi UTF-16 units, with the original one-million-line
 ceiling. The independent file write and command size limits still apply.
 
-The gutter uses the edited range reported by TextKit for small changes
-within a line, up to 150,000 lines. If TextKit includes the paragraph
-terminator when adjusting attributes, the fast path checks that the
-terminator matches. Ambiguous CRLF joins, large changes, and multiple
-ranges use a full scan. The synchronous fallback is limited to 32,768
-UTF-16 units. Larger rescans keep the previous debounce, cancellation
-and stale revision checks.
+For documents up to 150,000 lines the gutter can now handle small
+line splits and joins as well as typing within a line. It rechecks
+line boundaries and coalesces related edits in an undo group. If the
+reported edit covers too much text or the line endings are ambiguous,
+the index falls back to a full scan. Synchronous rescans are limited
+to 32,768 UTF-16 units. Larger scans retain debounce, cancellation and
+revision checks. The bracket indicator avoids requesting a source
+snapshot when neither adjacent character is a bracket.
 
 Tests compare incremental results to full scans at every range of small
 mixed-ending examples. A 10 MiB AppKit test checks immediate offsets,
 a subsequent new line, and refusal to overwrite the original after growth.
+
+## Moving tabs and reading text, December 30
+
+A network-denied application window opened Markdown, CSV, JSON and
+Python documents. Moving a tab preserved the selected document and
+its text responder. Edits stayed on the original document and Undo
+removed them. The menu and number shortcuts followed the new order.
+Dropping the local tab token on the editor left the source unchanged.
+An initial drag from an inactive window required activation in one
+session. Subsequent foreground drags succeeded. The context menu
+acted on a background file without changing the active one. Copy actions
+used a private pasteboard in the automated tests.
+
+Changing a background file on disk displayed a warning triangle.
+Adding a local edit displayed a separate dot. Undo cleared the dot
+while the triangle remained until a manual reload. At 600 points the
+four example names fit by reclaiming padding around their labels.
+The overflow list stays available when the reduced padding is insufficient.
+
+In the editor, Command-plus, Command-equals, Command-minus and
+Command-0 changed or reset the active text scale. The CSV table had
+no active zoom commands. Switching between its source and table
+preserved the source scale. The diagnostic drag check opened one
+Python file, then a CSV and JSON together, and verified all three
+file hashes after an additional tab reorder.
+
+`EditorTextZoomTests` renders the actual window content offscreen.
+Cases include a wrapped paragraph, a horizontal line beyond the
+wrap limit, a 96,000-line document returning to a resized window,
+read-only text, a CSV source and a JSON split. The tests check line
+and character positions, text container width, attributes, selection,
+undo and marked input. The reading position follows visible text.
+A changed selection or revision invalidates a saved position.
 
 ## Window state, December 30
 
