@@ -15,7 +15,6 @@ iconutil -c icns "$output/Folivyn.iconset" -o "$output/Folivyn.icns"
 cp "$output/Folivyn.iconset/icon_128x128@2x.png" "$output/folivyn.png"
 swift build --build-tests --scratch-path "$scratch" --disable-automatic-resolution -Xswiftc -DFOLIVYN_RENDER_CHECKS
 bin="$(swift build --scratch-path "$scratch" --show-bin-path --disable-automatic-resolution)"
-export FOLIVYN_SHOT_ICON="$output/Folivyn.icns"
 render() {
     local example="$1" test="$2" log="$output/$language-$1.log"
     printf 'Rendering %s in %s\n' "$example" "$language"

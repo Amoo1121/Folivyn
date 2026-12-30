@@ -31,14 +31,10 @@ final class EditorToolbar: NSObject, NSToolbarDelegate {
         brand.font = .systemFont(ofSize: 14, weight: .semibold)
         brand.textColor = EditorTheme.ink
         brand.sizeToFit()
-        if let mark = FolivynArtwork.imageView(side: 24) {
-            let stack = NSStackView(views: [mark, brand])
-            stack.spacing = 5
-            stack.setFrameSize(stack.fittingSize)
-            name.view = stack
-        } else {
-            name.view = brand
-        }
+        let stack = NSStackView(views: [FolivynMarkView(height: 16), brand])
+        stack.spacing = 7
+        stack.setFrameSize(stack.fittingSize)
+        name.view = stack
         name.label = L10n.appName
         name.visibilityPriority = .low
         name.autovalidates = false

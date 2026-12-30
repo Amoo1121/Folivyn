@@ -73,7 +73,7 @@ final class WindowRenderChecks: XCTestCase {
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
         func ready() -> Bool {
             switch example {
-            case .welcome: return current.lineRuler.currentIndex != nil && FolivynArtwork.icon != nil
+            case .welcome: return current.lineRuler.currentIndex != nil && !content.hint.isHidden
             case .table: return current.presentation?.csv?.parsed?.revision == current.revision
             case .log: return current.presentation?.preview?.preview?.truncated == true
             case .tree, .code:
