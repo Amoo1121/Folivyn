@@ -37,6 +37,7 @@ final class DocumentTabs: NSObject, NSMenuItemValidation {
     }
 
     var tabs: [Tab] { sessions.compactMap { rows[$0.id]?.tab } }
+    func tab(_ id: UUID) -> Tab? { rows[id]?.tab }
 
     private struct Row {
         let created: UInt64

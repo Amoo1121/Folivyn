@@ -15,7 +15,7 @@ final class DocumentTabStrip: NSView {
     private var order = [UUID]()
     private var version: UInt64?
     private(set) var selected: UUID?
-    var onClose: ((UUID) -> Void)?
+    let context: TabContextMenu
     private var revealCurrent = false
     private var lastWidth: CGFloat = 0
     var tabCount: Int { order.count }
@@ -26,6 +26,7 @@ final class DocumentTabStrip: NSView {
 
     init(documents: DocumentTabs, target: EditorApplication) {
         self.documents = documents
+        context = TabContextMenu(documents: documents)
         add = SymbolButton("plus", label: L10n.text(.new), shortcut: "⌘N", size: 26,
                            target: target, action: #selector(EditorApplication.newDocument))
         list = SymbolButton("chevron.down", label: L10n.text(.allTabs), size: 26, glyphSize: 11)
@@ -71,10 +72,9 @@ final class DocumentTabStrip: NSView {
                 revealCurrent = true
             }
             for tab in tabs {
-                let entry = entries[tab.id] ?? Entry(tab: tab)
+                let entry = entries[tab.id] ?? Entry(tab: tab, context: context)
                 if entry.superview == nil {
                     entry.activate = { [weak documents] id in documents?.focus(id) }
-                    entry.close = { [weak self] id in self?.onClose?(id) }
                     entry.canDrag = { [weak documents] in documents?.canReorder == true }
                     entries[tab.id] = entry
                     track.addSubview(entry)
@@ -216,7 +216,7 @@ private final class InsertionMarker: NSView {
 private final class Entry: NSView, NSDraggingSource {
     static let dragType = NSPasteboard.PasteboardType("io.github.amoo1121.Folivyn.tab")
     private(set) var tab: DocumentTabs.Tab
-    private let button = NSButton()
+    private let button = TabButton()
     private let dismiss = SymbolButton("xmark", label: "", size: 19, glyphSize: 10)
     private var tracking: NSTrackingArea?
     private var hover = false { didSet { updateClose(); needsDisplay = true } }
@@ -230,16 +230,18 @@ private final class Entry: NSView, NSDraggingSource {
         }
     }
     var activate: ((UUID) -> Void)?
-    var close: ((UUID) -> Void)?
+    private weak var context: TabContextMenu?
     var canDrag: (() -> Bool)?
     private var symbol: NSImage?
     private var tint = EditorTheme.secondary
     private var label = NSAttributedString(string: "")
     private(set) var desiredWidth: CGFloat = 128
 
-    init(tab: DocumentTabs.Tab) {
+    init(tab: DocumentTabs.Tab, context: TabContextMenu) {
         self.tab = tab
+        self.context = context
         super.init(frame: .zero)
+        button.makeMenu = { [weak context, id = tab.id] in context?.make(for: id) }
         clipsToBounds = true
         button.setButtonType(.momentaryChange)
         button.isBordered = false
@@ -339,7 +341,7 @@ private final class Entry: NSView, NSDraggingSource {
     }
 
     @objc private func selectTab() { activate?(tab.id) }
-    @objc private func closeTab() { close?(tab.id) }
+    @objc private func closeTab() { context?.close?(tab.id) }
 
     @objc private func drag(_ gesture: NSPanGestureRecognizer) {
         guard gesture.state == .began, canDrag?() == true, let event = window?.currentEvent,

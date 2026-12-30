@@ -93,6 +93,8 @@ public enum L10n {
         case previewBudget = "preview.budget"
         case previewOpenSystem = "preview.open_system"
         case revealInFinder = "action.reveal_in_finder"
+        case copyFilePath = "action.copy_file_path"
+        case copyFileName = "action.copy_file_name"
         case previewUnknownSize = "preview.unknown_size"
         case previewFileBytes = "preview.file_bytes"
         case previewFileBytesOne = "preview.file_bytes.one"
