@@ -19,7 +19,7 @@ let package = Package(
         .target(name: "QuickLookController", dependencies: ["EditorCore", "EditorUI"],
                 path: "Extensions/QuickLook", exclude: ["Info.plist", "Preview.entitlements"],
                 resources: [.process("Resources")]),
-        .testTarget(name: "QuickLookControllerTests", dependencies: ["QuickLookController", "EditorCore"]),
+        .testTarget(name: "QuickLookControllerTests", dependencies: ["QuickLookController", "EditorCore", "EditorUI"]),
         .testTarget(name: "EditorCoreTests", dependencies: ["EditorCore"]),
         .testTarget(name: "EditorAppTests", dependencies: ["EditorApp", "EditorCore", "EditorUI"])
     ],

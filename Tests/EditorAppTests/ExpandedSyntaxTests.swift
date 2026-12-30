@@ -14,8 +14,8 @@ final class ExpandedSyntaxTests: XCTestCase {
         ]
         for (language, source, keyword) in fixtures {
             try await assertHighlights(source, language: language, expected: [
-                (keyword, .systemPurple), ("中文 🦊 e\u{301}", .systemGreen),
-                ("note", .secondaryLabelColor), ("return", .systemPurple)
+                (keyword, EditorTheme.keyword), ("中文 🦊 e\u{301}", EditorTheme.string),
+                ("note", EditorTheme.comment), ("return", EditorTheme.keyword)
             ])
         }
     }
@@ -25,14 +25,14 @@ final class ExpandedSyntaxTests: XCTestCase {
         for language in [SyntaxLanguage.swift, .rust] {
             try await assertHighlights("/* outer /* inner */ let hidden = 1; */\nlet visible = 2;",
                                        language: language, expected: [
-                ("inner", .secondaryLabelColor, 5), ("let hidden", .secondaryLabelColor, 10),
-                ("let visible", .systemPurple, 3)
+                ("inner", EditorTheme.comment, 5), ("let hidden", EditorTheme.comment, 10),
+                ("let visible", EditorTheme.keyword, 3)
             ])
         }
         for (language, keyword) in [(SyntaxLanguage.c, "int"), (.cpp, "auto"), (.go, "var")] {
             try await assertHighlights("/* outer /* inner */ \(keyword) visible; */\nreturn visible;",
                                        language: language, expected: [
-                ("inner", .secondaryLabelColor), (keyword, .systemPurple), ("return", .systemPurple)
+                ("inner", EditorTheme.comment), (keyword, EditorTheme.keyword), ("return", EditorTheme.keyword)
             ])
         }
     }
@@ -41,8 +41,8 @@ final class ExpandedSyntaxTests: XCTestCase {
     func testGoRawBacktickClosesAfterLiteralBackslash() async throws {
         let source = #"var raw = `tail\` + "after" // outside"# + "\nreturn raw"
         try await assertHighlights(source, language: .go, expected: [
-            (#"`tail\`"#, .systemGreen), ("after", .systemGreen),
-            ("outside", .secondaryLabelColor), ("return", .systemPurple)
+            (#"`tail\`"#, EditorTheme.string), ("after", EditorTheme.string),
+            ("outside", EditorTheme.comment), ("return", EditorTheme.keyword)
         ])
     }
 
@@ -58,9 +58,9 @@ final class ExpandedSyntaxTests: XCTestCase {
         return raw
         """###
         try await assertHighlights(source, language: .swift, expected: [
-            ("inner \"# quote", .systemGreen), ("outside raw", .secondaryLabelColor),
-            ("first \" quote", .systemGreen), ("second line", .systemGreen), ("`class`", .textColor),
-            ("return", .systemPurple)
+            ("inner \"# quote", EditorTheme.string), ("outside raw", EditorTheme.comment),
+            ("first \" quote", EditorTheme.string), ("second line", EditorTheme.string), ("`class`", EditorTheme.ink),
+            ("return", EditorTheme.keyword)
         ])
     }
 
@@ -75,9 +75,9 @@ final class ExpandedSyntaxTests: XCTestCase {
         }
         """###
         try await assertHighlights(source, language: .rust, expected: [
-            ("fn", .systemPurple), ("value:", .textColor),
-            ("'🦊'", .systemGreen), (#"'\n'"#, .systemGreen),
-            ("inner \"# quote", .systemGreen), ("return", .systemPurple)
+            ("fn", EditorTheme.keyword), ("value:", EditorTheme.ink),
+            ("'🦊'", EditorTheme.string), (#"'\n'"#, EditorTheme.string),
+            ("inner \"# quote", EditorTheme.string), ("return", EditorTheme.keyword)
         ])
     }
 
@@ -91,15 +91,15 @@ final class ExpandedSyntaxTests: XCTestCase {
         return count;
         """##
         try await assertHighlights(source, language: .cpp, expected: [
-            ("auto raw", .systemPurple, 4), ("u8R\"tag(", .systemGreen, 8),
-            ("first \" )wrong\" tail", .systemGreen, 20), ("1'000'000", .systemBlue, 9),
-            ("1e1'0", .systemBlue, 5), ("0x1.fp1'0", .systemBlue, 9),
-            ("return", .systemPurple, 6)
+            ("auto raw", EditorTheme.keyword, 4), ("u8R\"tag(", EditorTheme.string, 8),
+            ("first \" )wrong\" tail", EditorTheme.string, 20), ("1'000'000", EditorTheme.number, 9),
+            ("1e1'0", EditorTheme.number, 5), ("0x1.fp1'0", EditorTheme.number, 9),
+            ("return", EditorTheme.keyword, 6)
         ])
         let continued = "const char *value = u8\"first\\\r\nsecond\"; // outside\nreturn value;"
         try await assertHighlights(continued, language: .c, expected: [
-            ("const", .systemPurple), ("u8\"first\\\r\nsecond\"", .systemGreen),
-            ("outside", .secondaryLabelColor), ("return", .systemPurple)
+            ("const", EditorTheme.keyword), ("u8\"first\\\r\nsecond\"", EditorTheme.string),
+            ("outside", EditorTheme.comment), ("return", EditorTheme.keyword)
         ])
     }
 
@@ -107,37 +107,37 @@ final class ExpandedSyntaxTests: XCTestCase {
     func testExistingLanguagesRetainQuotedCommentsKeywordsAndJSONKeys() async throws {
         let python = "def sample():\n    text = \"\"\"first \" quote\nsecond\n\"\"\"\n    # note\n    return text"
         try await assertHighlights(python, language: .python, expected: [
-            ("def", .systemPurple), ("first \" quote", .systemGreen), ("second", .systemGreen),
-            ("note", .secondaryLabelColor), ("return", .systemPurple)
+            ("def", EditorTheme.keyword), ("first \" quote", EditorTheme.string), ("second", EditorTheme.string),
+            ("note", EditorTheme.comment), ("return", EditorTheme.keyword)
         ])
         let java = "class Sample {\nString text = \"\"\"\nfirst \" quote\nsecond\n\"\"\";\n// note\nreturn text;\n}"
         try await assertHighlights(java, language: .java, expected: [
-            ("class", .systemPurple), ("first \" quote", .systemGreen), ("second", .systemGreen),
-            ("note", .secondaryLabelColor), ("return", .systemPurple)
+            ("class", EditorTheme.keyword), ("first \" quote", EditorTheme.string), ("second", EditorTheme.string),
+            ("note", EditorTheme.comment), ("return", EditorTheme.keyword)
         ])
         try await assertHighlights("const value = `中文 ${name}`; // note\nreturn value;",
                                    language: .javascript, expected: [
-            ("const", .systemPurple), ("中文 ${name}", .systemGreen),
-            ("note", .secondaryLabelColor), ("return", .systemPurple)
+            ("const", EditorTheme.keyword), ("中文 ${name}", EditorTheme.string),
+            ("note", EditorTheme.comment), ("return", EditorTheme.keyword)
         ])
         try await assertHighlights("interface Item {}\nconst value: string = \"中文\"; /* note */\nreturn value;",
                                    language: .typescript, expected: [
-            ("interface", .systemPurple), ("string", .systemPurple), ("中文", .systemGreen),
-            ("note", .secondaryLabelColor), ("return", .systemPurple)
+            ("interface", EditorTheme.keyword), ("string", EditorTheme.keyword), ("中文", EditorTheme.string),
+            ("note", EditorTheme.comment), ("return", EditorTheme.keyword)
         ])
         for language in [SyntaxLanguage.json, .jsonWithComments] {
             let comment = language == .jsonWithComments ? "/* note */ " : ""
             var expected: [(String, NSColor)] = [
-                ("\"key\"", .systemTeal), ("中文", .systemGreen), ("true", .systemPurple)
+                ("\"key\"", EditorTheme.key), ("中文", EditorTheme.string), ("true", EditorTheme.keyword)
             ]
-            if language == .jsonWithComments { expected.append(("note", .secondaryLabelColor)) }
+            if language == .jsonWithComments { expected.append(("note", EditorTheme.comment)) }
             try await assertHighlights("{\"key\": \"中文\", \(comment)\"flag\": true}",
                                        language: language, expected: expected)
         }
         try await assertHighlights("if true; then\nvalue='中文'\n# note\nprintf $value\nfi",
                                    language: .shell, expected: [
-            ("if", .systemPurple), ("then", .systemPurple), ("中文", .systemGreen),
-            ("note", .secondaryLabelColor), ("$value", .systemOrange), ("fi", .systemPurple)
+            ("if", EditorTheme.keyword), ("then", EditorTheme.keyword), ("中文", EditorTheme.string),
+            ("note", EditorTheme.comment), ("$value", EditorTheme.variable), ("fi", EditorTheme.keyword)
         ])
     }
 
@@ -151,19 +151,19 @@ final class ExpandedSyntaxTests: XCTestCase {
             (.go, "var text = `first\nnext \\", "`first\nnext \\")
         ]
         for (language, source, span) in unfinished {
-            try await assertHighlights(source, language: language, expected: [(span, .systemGreen)])
+            try await assertHighlights(source, language: language, expected: [(span, EditorTheme.string)])
         }
         for language in [SyntaxLanguage.swift, .rust, .c, .cpp, .go] {
             let source = language == .swift || language == .rust
                 ? "/* outer /* inner */ remains" : "/* unfinished comment"
-            try await assertHighlights(source, language: language, expected: [(source, .secondaryLabelColor)])
+            try await assertHighlights(source, language: language, expected: [(source, EditorTheme.comment)])
         }
         // This is below the shared 200 KiB limit. A malformed prefix must not
         // rescan every hash suffix or swallow the ordinary code that follows.
         let source = String(repeating: "#", count: 120_000) + "\nlet value = 1"
         XCTAssertLessThan(source.utf8.count, SyntaxHighlighter.maximumUTF8Bytes)
         try await assertHighlights(source, language: .swift, expected: [
-            ("let", .systemPurple), ("value", .textColor), ("1", .systemBlue)
+            ("let", EditorTheme.keyword), ("value", EditorTheme.ink), ("1", EditorTheme.number)
         ])
     }
 
@@ -173,12 +173,12 @@ final class ExpandedSyntaxTests: XCTestCase {
             "  config: &main {a: null, b: -1.25e3}\n  long text: |-\r\n    # not a comment\n" +
             "    flag: false\n  copy: *main\n  url: http://example.invalid/#fragment"
         try await assertHighlights(yaml, language: .yaml, expected: [
-            ("---", .systemPurple), ("名称", .systemTeal), ("'can''t # 🦊'", .systemGreen),
-            ("# tail", .secondaryLabelColor), ("enabled", .systemTeal), ("true", .systemPurple),
-            ("4310", .systemBlue), ("&main", .systemOrange), ("null", .systemPurple),
-            ("-1.25e3", .systemBlue), ("long text", .systemTeal),
-            ("# not a comment", .systemGreen), ("flag: false", .systemGreen),
-            ("copy", .systemTeal), ("*main", .systemOrange), ("#fragment", .textColor)
+            ("---", EditorTheme.keyword), ("名称", EditorTheme.key), ("'can''t # 🦊'", EditorTheme.string),
+            ("# tail", EditorTheme.comment), ("enabled", EditorTheme.key), ("true", EditorTheme.keyword),
+            ("4310", EditorTheme.number), ("&main", EditorTheme.variable), ("null", EditorTheme.keyword),
+            ("-1.25e3", EditorTheme.number), ("long text", EditorTheme.key),
+            ("# not a comment", EditorTheme.string), ("flag: false", EditorTheme.string),
+            ("copy", EditorTheme.key), ("*main", EditorTheme.variable), ("#fragment", EditorTheme.ink)
         ])
     }
 
@@ -188,11 +188,11 @@ final class ExpandedSyntaxTests: XCTestCase {
             "cfg . title = '中文 🦊'\nports = [1234, 5678]\nactive = false\n" +
             "text = \"\"\"abc\n# inside\nend\"\"\" # last\nvalue = 123_456_789_012\n"
         try await assertHighlights(toml, language: .toml, expected: [
-            ("[[tool.\"a]b\"]]", .systemTeal), ("# group", .secondaryLabelColor),
-            ("x.y", .systemTeal), ("# literal", .systemGreen), ("cfg", .systemTeal),
-            ("title", .systemTeal), ("'中文 🦊'", .systemGreen), ("5678", .systemBlue),
-            ("false", .systemPurple), ("# inside", .systemGreen), ("# last", .secondaryLabelColor),
-            ("123_456_789_012", .systemBlue)
+            ("[[tool.\"a]b\"]]", EditorTheme.key), ("# group", EditorTheme.comment),
+            ("x.y", EditorTheme.key), ("# literal", EditorTheme.string), ("cfg", EditorTheme.key),
+            ("title", EditorTheme.key), ("'中文 🦊'", EditorTheme.string), ("5678", EditorTheme.number),
+            ("false", EditorTheme.keyword), ("# inside", EditorTheme.string), ("# last", EditorTheme.comment),
+            ("123_456_789_012", EditorTheme.number)
         ])
     }
 
@@ -201,11 +201,11 @@ final class ExpandedSyntaxTests: XCTestCase {
         let sql = "SeLeCt \"🦊\"\"名\", 'can''t -- text', -1.45E-7, 整数from, ordering\r\n" +
             "FROM things /* insert\n here */ WHERE enabled IS NOT NULL -- condition"
         try await assertHighlights(sql, language: .sql, expected: [
-            ("SeLeCt", .systemPurple), ("\"🦊\"\"名\"", .systemTeal),
-            ("'can''t -- text'", .systemGreen), ("1.45E-7", .systemBlue), ("整数from", .textColor),
-            ("ordering", .textColor), ("FROM", .systemPurple), ("things", .textColor),
-            ("/* insert\n here */", .secondaryLabelColor), ("WHERE", .systemPurple),
-            ("NULL", .systemPurple), ("-- condition", .secondaryLabelColor)
+            ("SeLeCt", EditorTheme.keyword), ("\"🦊\"\"名\"", EditorTheme.key),
+            ("'can''t -- text'", EditorTheme.string), ("1.45E-7", EditorTheme.number), ("整数from", EditorTheme.ink),
+            ("ordering", EditorTheme.ink), ("FROM", EditorTheme.keyword), ("things", EditorTheme.ink),
+            ("/* insert\n here */", EditorTheme.comment), ("WHERE", EditorTheme.keyword),
+            ("NULL", EditorTheme.keyword), ("-- condition", EditorTheme.comment)
         ])
     }
 
@@ -215,12 +215,12 @@ final class ExpandedSyntaxTests: XCTestCase {
             "1. \u{60}\u{60}one \u{60} tick\u{60}\u{60}\n~~~swift\n# code\n~~\n# still code\r~~~\r" +
             "## Heading\n<!-- inline\ncomment --> and \\[literal\\](plain)\n#no-heading"
         try await assertHighlights(md, language: .markdown, expected: [
-            ("# Folivyn 🦊", .systemPurple), (">", .secondaryLabelColor), ("quote", .textColor),
-            ("-", .systemOrange), ("docs/sample(a).md", .systemTeal),
-            ("1.", .systemOrange), ("one \u{60} tick", .systemGreen),
-            ("~~~swift", .systemGreen), ("# code", .systemGreen), ("# still code", .systemGreen),
-            ("## Heading", .systemPurple), ("<!-- inline\ncomment -->", .secondaryLabelColor),
-            ("plain", .textColor), ("#no-heading", .textColor)
+            ("# Folivyn 🦊", EditorTheme.keyword), (">", EditorTheme.comment), ("quote", EditorTheme.ink),
+            ("-", EditorTheme.variable), ("docs/sample(a).md", EditorTheme.key),
+            ("1.", EditorTheme.variable), ("one \u{60} tick", EditorTheme.string),
+            ("~~~swift", EditorTheme.string), ("# code", EditorTheme.string), ("# still code", EditorTheme.string),
+            ("## Heading", EditorTheme.keyword), ("<!-- inline\ncomment -->", EditorTheme.comment),
+            ("plain", EditorTheme.ink), ("#no-heading", EditorTheme.ink)
         ])
     }
 
@@ -229,15 +229,15 @@ final class ExpandedSyntaxTests: XCTestCase {
         let html = "<!doctype html>\n<!-- <ignored> -->\n<main data-id='中文 🦊 >' hidden>" +
             "Hi &amp; 3 < 4</main><script>var title = '<inside>';</ScRiPt><footer id=tail />"
         try await assertHighlights(html, language: .html, expected: [
-            ("<!doctype html>", .systemPurple), ("<ignored>", .secondaryLabelColor),
-            ("main", .systemPurple), ("data-id", .systemTeal), ("'中文 🦊 >'", .systemGreen),
-            ("hidden", .systemTeal), ("Hi", .textColor), ("&amp;", .systemOrange),
-            ("<inside>", .textColor), ("ScRiPt", .systemPurple), ("footer", .systemPurple), ("tail", .systemGreen)
+            ("<!doctype html>", EditorTheme.keyword), ("<ignored>", EditorTheme.comment),
+            ("main", EditorTheme.keyword), ("data-id", EditorTheme.key), ("'中文 🦊 >'", EditorTheme.string),
+            ("hidden", EditorTheme.key), ("Hi", EditorTheme.ink), ("&amp;", EditorTheme.variable),
+            ("<inside>", EditorTheme.ink), ("ScRiPt", EditorTheme.keyword), ("footer", EditorTheme.keyword), ("tail", EditorTheme.string)
         ])
         let xml = "<?xml version='1.0'?>\r\n<ns:根 ns:data=\"a > 🦊\">\n<![CDATA[<child/>]]>&#42;</ns:根>"
         try await assertHighlights(xml, language: .xml, expected: [
-            ("<?xml version='1.0'?>", .systemPurple), ("ns:根", .systemPurple), ("ns:data", .systemTeal),
-            ("\"a > 🦊\"", .systemGreen), ("<![CDATA[<child/>]]>", .systemGreen), ("&#42;", .systemOrange)
+            ("<?xml version='1.0'?>", EditorTheme.keyword), ("ns:根", EditorTheme.keyword), ("ns:data", EditorTheme.key),
+            ("\"a > 🦊\"", EditorTheme.string), ("<![CDATA[<child/>]]>", EditorTheme.string), ("&#42;", EditorTheme.variable)
         ])
     }
 
@@ -247,11 +247,11 @@ final class ExpandedSyntaxTests: XCTestCase {
             ".card, #panel { color: #ffaa00; --gap: 1.5rem; margin: var(--gap) !important;\n" +
             "  content: 'not /* a comment */ 🦊'; opacity: .75; }\n}"
         try await assertHighlights(css, language: .css, expected: [
-            ("/* heading */", .secondaryLabelColor), ("@media", .systemPurple), ("480px", .systemBlue),
-            (".card", .systemOrange), ("#panel", .systemOrange), ("color", .systemTeal),
-            ("#ffaa00", .systemBlue), ("--gap", .systemOrange), ("1.5rem", .systemBlue),
-            ("var", .systemPurple), ("!important", .systemPurple), ("'not /* a comment */ 🦊'", .systemGreen),
-            ("opacity", .systemTeal), (".75", .systemBlue)
+            ("/* heading */", EditorTheme.comment), ("@media", EditorTheme.keyword), ("480px", EditorTheme.number),
+            (".card", EditorTheme.variable), ("#panel", EditorTheme.variable), ("color", EditorTheme.key),
+            ("#ffaa00", EditorTheme.number), ("--gap", EditorTheme.variable), ("1.5rem", EditorTheme.number),
+            ("var", EditorTheme.keyword), ("!important", EditorTheme.keyword), ("'not /* a comment */ 🦊'", EditorTheme.string),
+            ("opacity", EditorTheme.key), (".75", EditorTheme.number)
         ])
     }
 

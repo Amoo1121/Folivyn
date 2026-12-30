@@ -119,12 +119,12 @@ public final class SyntaxHighlighter {
             var range = NSRange()
             let color = storage.attribute(.foregroundColor, at: 0, longestEffectiveRange: &range,
                                           in: all) as? NSColor
-            if range != all || color != .textColor {
-                storage.addAttribute(.foregroundColor, value: NSColor.textColor, range: all)
+            if range != all || color != EditorTheme.ink {
+                storage.addAttribute(.foregroundColor, value: EditorTheme.ink, range: all)
             }
         }
-        if textView.typingAttributes[.foregroundColor] as? NSColor != .textColor {
-            textView.typingAttributes[.foregroundColor] = NSColor.textColor
+        if textView.typingAttributes[.foregroundColor] as? NSColor != EditorTheme.ink {
+            textView.typingAttributes[.foregroundColor] = EditorTheme.ink
         }
     }
 
@@ -134,14 +134,14 @@ public final class SyntaxHighlighter {
         // Attribute-only edits do not call didChangeText or register undo actions.
         // Keep all other attributes, selected ranges and marked text unchanged.
         storage.beginEditing()
-        storage.addAttribute(.foregroundColor, value: NSColor.textColor,
+        storage.addAttribute(.foregroundColor, value: EditorTheme.ink,
                              range: NSRange(location: 0, length: storage.length))
         for token in tokens {
             storage.addAttribute(.foregroundColor, value: token.kind.color,
                                  range: NSRange(location: token.start, length: token.length))
         }
         storage.endEditing()
-        textView.typingAttributes[.foregroundColor] = NSColor.textColor
+        textView.typingAttributes[.foregroundColor] = EditorTheme.ink
     }
 }
 
@@ -260,12 +260,12 @@ struct SyntaxToken: Sendable, Equatable {
 
         @MainActor var color: NSColor {
             switch self {
-            case .string: return .systemGreen
-            case .key: return .systemTeal
-            case .comment: return .secondaryLabelColor
-            case .keyword: return .systemPurple
-            case .number: return .systemBlue
-            case .variable: return .systemOrange
+            case .string: return EditorTheme.string
+            case .key: return EditorTheme.key
+            case .comment: return EditorTheme.comment
+            case .keyword: return EditorTheme.keyword
+            case .number: return EditorTheme.number
+            case .variable: return EditorTheme.variable
             }
         }
     }

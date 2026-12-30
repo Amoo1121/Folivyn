@@ -1,4 +1,5 @@
 import AppKit
+import EditorUI
 import EditorCore
 import XCTest
 @testable import QuickLookController
@@ -57,7 +58,7 @@ final class QuickLookControllerTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(500))
         XCTAssertEqual(view.string, snapshot)
         XCTAssertEqual(view.textStorage?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor,
-                       .systemPurple)
+                       EditorTheme.keyword)
         controller.viewDidDisappear()
     }
 

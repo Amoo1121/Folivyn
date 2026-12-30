@@ -138,7 +138,7 @@ final class EditorInputTests: XCTestCase {
         XCTAssertTrue(session.syntax.isLimited, "The status bar must report a line-count fallback")
         XCTAssertEqual(session.textView.textStorage?.attribute(.foregroundColor, at: 0,
                                                                effectiveRange: nil) as? NSColor,
-                       NSColor.textColor)
+                       EditorTheme.ink)
         XCTAssertEqual(session.textView.string, manyLines)
         session.undoStack.undo()
         XCTAssertEqual(session.textView.string, original)
@@ -175,7 +175,7 @@ final class EditorInputTests: XCTestCase {
         while ContinuousClock.now < deadline {
             if let color = view.textStorage?.attribute(.foregroundColor, at: location,
                                                        effectiveRange: nil) as? NSColor,
-               color != NSColor.textColor {
+               color != EditorTheme.ink {
                 return
             }
             try await Task.sleep(for: .milliseconds(20))

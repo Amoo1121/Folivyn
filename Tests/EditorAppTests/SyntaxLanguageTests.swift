@@ -36,13 +36,13 @@ final class SyntaxLanguageTests: XCTestCase {
         XCTAssertEqual(warnings, 1)
         XCTAssertEqual(view.string, source)
         XCTAssertEqual(view.selectedRange(), selection)
-        XCTAssertEqual(color(in: view, at: 0), .textColor)
-        XCTAssertEqual(color(in: view, at: 2), .textColor)
-        XCTAssertEqual(color(in: view, at: source.utf16.count - 2), .textColor)
+        XCTAssertEqual(color(in: view, at: 0), EditorTheme.ink)
+        XCTAssertEqual(color(in: view, at: 2), EditorTheme.ink)
+        XCTAssertEqual(color(in: view, at: source.utf16.count - 2), EditorTheme.ink)
         XCTAssertFalse(view.undoManager?.canUndo ?? false)
         view.string = "true"
         highlighter.highlight(textView: view, fileURL: nil, override: .json)
-        try await waitUntil { self.color(in: view, at: 0) == .systemPurple }
+        try await waitUntil { self.color(in: view, at: 0) == EditorTheme.keyword }
         XCTAssertFalse(highlighter.isDense)
         XCTAssertFalse(highlighter.isLimited)
         XCTAssertEqual(warnings, 1)
@@ -59,7 +59,7 @@ final class SyntaxLanguageTests: XCTestCase {
         highlighter.highlight(textView: view, fileURL: nil, override: .yaml)
         view.string = "SELECT items"
         highlighter.highlight(textView: view, fileURL: nil, override: .sql)
-        try await waitUntil { self.color(in: view, at: 0) == .systemPurple }
+        try await waitUntil { self.color(in: view, at: 0) == EditorTheme.keyword }
         XCTAssertFalse(highlighter.isLimited)
         XCTAssertFalse(highlighter.isDense)
     }
@@ -80,10 +80,10 @@ final class SyntaxLanguageTests: XCTestCase {
         defer { storage.delegate = nil }
         highlighter.highlight(textView: view, fileURL: nil, override: .python)
         XCTAssertEqual(listener.changes, 0)
-        storage.addAttribute(.foregroundColor, value: NSColor.systemGreen, range: end)
+        storage.addAttribute(.foregroundColor, value: EditorTheme.string, range: end)
         XCTAssertEqual(listener.changes, 1)
         highlighter.highlight(textView: view, fileURL: nil, override: .plainText)
-        XCTAssertEqual(color(in: view, at: end.location), .textColor)
+        XCTAssertEqual(color(in: view, at: end.location), EditorTheme.ink)
         XCTAssertEqual(listener.changes, 2)
         highlighter.highlight(textView: view, fileURL: nil, override: .plainText)
         XCTAssertEqual(listener.changes, 2)
@@ -154,12 +154,12 @@ final class SyntaxLanguageTests: XCTestCase {
         let highlighter = SyntaxHighlighter()
         defer { highlighter.cancel() }
         highlighter.highlight(textView: view, fileURL: nil, override: .python)
-        try await waitUntil { self.color(in: view, at: 0) == NSColor.systemPurple }
+        try await waitUntil { self.color(in: view, at: 0) == EditorTheme.keyword }
         XCTAssertEqual(SyntaxHighlighter.languageName(for: nil, override: .python), "Python")
         let stringRange = (view.string as NSString).range(of: "\"中文")
-        XCTAssertEqual(color(in: view, at: stringRange.location), NSColor.systemGreen)
+        XCTAssertEqual(color(in: view, at: stringRange.location), EditorTheme.string)
         highlighter.highlight(textView: view, fileURL: URL(fileURLWithPath: "/fixtures/a.py"), override: .plainText)
-        XCTAssertEqual(color(in: view, at: 0), NSColor.textColor)
+        XCTAssertEqual(color(in: view, at: 0), EditorTheme.ink)
         XCTAssertEqual(SyntaxHighlighter.languageName(for: URL(fileURLWithPath: "/fixtures/a.py"), override: .plainText),
                        SyntaxLanguage.plainText.displayName)
         XCTAssertEqual(Array(view.string.utf16), source)
@@ -180,13 +180,13 @@ final class SyntaxLanguageTests: XCTestCase {
         // Wait beyond the former request's debounce and worker to check that an
         // older Python request cannot restore its keyword color.
         try await Task.sleep(for: .milliseconds(300))
-        XCTAssertEqual(color(in: view, at: 0), NSColor.textColor)
+        XCTAssertEqual(color(in: view, at: 0), EditorTheme.ink)
         highlighter.highlight(textView: view, fileURL: pythonURL, override: nil)
-        try await waitUntil { self.color(in: view, at: 0) == NSColor.systemPurple }
+        try await waitUntil { self.color(in: view, at: 0) == EditorTheme.keyword }
         highlighter.highlight(textView: view, fileURL: pythonURL, override: .python)
         highlighter.highlight(textView: view, fileURL: pythonURL, override: .plainText)
         try await Task.sleep(for: .milliseconds(250))
-        XCTAssertEqual(color(in: view, at: 0), NSColor.textColor)
+        XCTAssertEqual(color(in: view, at: 0), EditorTheme.ink)
     }
 
     @MainActor
@@ -198,7 +198,7 @@ final class SyntaxLanguageTests: XCTestCase {
         defer { highlighter.cancel() }
         highlighter.highlight(textView: view, fileURL: nil, override: .python)
         XCTAssertTrue(highlighter.isLimited)
-        XCTAssertEqual(color(in: view, at: 0), NSColor.textColor)
+        XCTAssertEqual(color(in: view, at: 0), EditorTheme.ink)
     }
 
     @MainActor

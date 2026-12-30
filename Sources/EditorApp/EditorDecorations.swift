@@ -132,14 +132,14 @@ final class EditorDecorations: NSObject {
         defer { NSGraphicsContext.restoreGraphicsState() }
         NSBezierPath(rect: clip).addClip()
         if let line = geometry.currentLine {
-            NSColor.labelColor.withAlphaComponent(0.045).setFill()
+            EditorTheme.activeLine.setFill()
             line.fill()
         }
         for rect in geometry.brackets {
             let path = NSBezierPath(roundedRect: rect.insetBy(dx: -1, dy: 0), xRadius: 2, yRadius: 2)
-            NSColor.controlAccentColor.withAlphaComponent(0.16).setFill()
+            EditorTheme.accent.withAlphaComponent(0.16).setFill()
             path.fill()
-            NSColor.controlAccentColor.withAlphaComponent(0.55).setStroke()
+            EditorTheme.accent.withAlphaComponent(0.55).setStroke()
             path.lineWidth = 1
             path.stroke()
         }

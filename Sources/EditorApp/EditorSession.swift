@@ -103,11 +103,8 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         textView.isContinuousSpellCheckingEnabled = false
         textView.isAutomaticLinkDetectionEnabled = false
         textView.smartInsertDeleteEnabled = false
-        textView.font = NSFont.monospacedSystemFont(ofSize: 14, weight: .regular)
-        textView.textColor = .textColor
-        textView.backgroundColor = .textBackgroundColor
-        textView.insertionPointColor = .textColor
-        textView.textContainerInset = NSSize(width: 14, height: 14)
+        EditorTheme.configureSource(textView)
+        scrollView.backgroundColor = EditorTheme.paper
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
         textView.autoresizingMask = [.width]

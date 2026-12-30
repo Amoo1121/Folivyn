@@ -1,5 +1,6 @@
 import AppKit
 import EditorCore
+import EditorUI
 
 /// Source indexing happens off the main actor. Drawing uses already laid-out
 /// viewport fragments and never requests whole-file layout.
@@ -25,7 +26,7 @@ final class LineNumberRuler: NSRulerView {
     private var indexTask: Task<Void, Never>?
     private var generation: UInt64 = 0
     private var pendingRevision: UInt64?
-    private let labelFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+    private let labelFont = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
 
     init(textView: NSTextView, revision: @escaping () -> UInt64,
          builder: @escaping Builder = { try TextLineIndex.navigation($0) }) {
@@ -37,10 +38,12 @@ final class LineNumberRuler: NSRulerView {
         // border drawing must stay in the gutter when a plain tab is redrawn.
         clipsToBounds = true
         clientView = textView
-        ruleThickness = 42
+        ruleThickness = 48
         reservedThicknessForMarkers = 0
         reservedThicknessForAccessoryView = 0
         textView.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(geometryChanged(_:)),
+            name: NSTextView.didChangeSelectionNotification, object: textView)
         if let storage = textView.textStorage {
             NotificationCenter.default.addObserver(self, selector: #selector(storageEdited(_:)),
                 name: NSTextStorage.didProcessEditingNotification, object: storage)
@@ -132,8 +135,8 @@ final class LineNumberRuler: NSRulerView {
     }
 
     private func updateWidth(for index: TextLineIndex) {
-        let width = (String(index.lineCount) as NSString).size(withAttributes: [.font: labelFont]).width + 16
-        let desired = max(42, ceil(width))
+        let width = (String(index.lineCount) as NSString).size(withAttributes: [.font: labelFont]).width + 24
+        let desired = max(48, ceil(width))
         if ruleThickness != desired { ruleThickness = desired }
     }
 
@@ -155,17 +158,23 @@ final class LineNumberRuler: NSRulerView {
     }
 
     override func drawHashMarksAndLabels(in rect: NSRect) {
-        NSColor.windowBackgroundColor.setFill()
+        EditorTheme.paper.setFill()
         bounds.fill()
-        NSColor.separatorColor.setFill()
+        EditorTheme.fineRule.setFill()
         NSRect(x: bounds.maxX - 1, y: bounds.minY, width: 1, height: bounds.height).fill()
         guard let textView = sourceTextView else { return }
-        let attributes: [NSAttributedString.Key: Any] = [.font: labelFont, .foregroundColor: NSColor.secondaryLabelColor]
+        let selection = textView.selectedRange()
+        let selectedLine = selection.length == 0 ? currentIndex?.lineNumber(atUTF16Offset: selection.location) : nil
         for label in visibleLabels() {
+            let active = label.line == selectedLine
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: active ? NSFont.monospacedSystemFont(ofSize: 12, weight: .semibold) : labelFont,
+                .foregroundColor: active ? EditorTheme.accent : EditorTheme.subdued
+            ]
             let number = String(label.line) as NSString
             let size = number.size(withAttributes: attributes)
             let top = convert(NSPoint(x: 0, y: label.textY), from: textView).y
-            let point = NSPoint(x: bounds.maxX - size.width - 7, y: top + max(0, (label.height - size.height) / 2))
+            let point = NSPoint(x: bounds.maxX - size.width - 12, y: top + max(0, (label.height - size.height) / 2))
             if NSRect(origin: point, size: size).intersects(rect) { number.draw(at: point, withAttributes: attributes) }
         }
     }

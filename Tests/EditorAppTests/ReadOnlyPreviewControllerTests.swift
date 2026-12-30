@@ -1,4 +1,5 @@
 import AppKit
+import EditorUI
 import EditorCore
 import XCTest
 @testable import EditorApp
@@ -55,7 +56,7 @@ final class ReadOnlyPreviewControllerTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(400))
         XCTAssertEqual(preview.textView.string, "def read_only():\n    pass\n")
         let color = preview.textView.textStorage?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
-        XCTAssertEqual(color, .systemPurple)
+        XCTAssertEqual(color, EditorTheme.keyword)
         XCTAssertFalse(preview.textView.isEditable)
         XCTAssertEqual(session.textView.string, "")
     }

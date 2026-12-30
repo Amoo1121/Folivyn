@@ -74,7 +74,7 @@ final class ReadOnlyPreviewController: NSViewController {
         view = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
         let title = NSTextField(labelWithString: strings.title)
         title.font = .systemFont(ofSize: 12, weight: .medium)
-        title.textColor = .secondaryLabelColor
+        title.textColor = EditorTheme.secondary
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
         openButton.title = strings.openWithSystem
@@ -93,10 +93,7 @@ final class ReadOnlyPreviewController: NSViewController {
         textView.allowsUndo = false
         textView.isAutomaticLinkDetectionEnabled = false
         textView.isAutomaticDataDetectionEnabled = false
-        textView.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
-        textView.textColor = .textColor
-        textView.backgroundColor = .textBackgroundColor
-        textView.textContainerInset = NSSize(width: 14, height: 14)
+        EditorTheme.configureSource(textView, preview: true)
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
         textView.autoresizingMask = [.width]
@@ -108,7 +105,7 @@ final class ReadOnlyPreviewController: NSViewController {
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         status.font = .systemFont(ofSize: 11)
-        status.textColor = .secondaryLabelColor
+        status.textColor = EditorTheme.secondary
         status.setAccessibilityIdentifier("readonly-preview-status")
         errorMessage.font = .systemFont(ofSize: 12)
         errorMessage.textColor = .secondaryLabelColor
