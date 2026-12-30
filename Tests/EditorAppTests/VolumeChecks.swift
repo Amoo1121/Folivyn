@@ -33,6 +33,8 @@ final class VolumeChecks: XCTestCase {
         XCTAssertEqual(try FileDropURLs.validate([upper.url, lower.url, alias]), [upper.url, lower.url])
         let a = EditorSession(file: upper), b = EditorSession(file: lower)
         defer { a.detach(); b.detach() }
+        XCTAssertTrue(DocumentOperations.owner(of: lower.url, among: [a, b]) === b)
+        XCTAssertTrue(try DocumentOperations.owner(of: LocalDocumentURL.resolve(alias), among: [b, a]) === a)
         b.textView.insertText("changed ", replacementRange: NSRange(location: 0, length: 0))
         let request = SaveRequest(url: lower.url, encoding: lower.encoding, expectedSnapshot: lower.diskSnapshot)
         try DocumentOperations.save(request, for: b, among: [a, b])

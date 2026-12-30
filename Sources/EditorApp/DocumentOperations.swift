@@ -26,6 +26,10 @@ enum DocumentOperations {
             && session.presentation?.csv?.hasPendingCellEdit != true
     }
 
+    static func owner(of url: URL, among sessions: [EditorSession], excluding session: EditorSession? = nil) -> EditorSession? {
+        sessions.first { $0 !== session && LocalDocumentURL.matches(url, path: $0.documentURL?.path) }
+    }
+
     /// Recheck identity after the native panel has finished. An open document
     /// always keeps its original expectation, even if the panel observed newer bytes.
     static func validate(_ request: SaveRequest, for session: EditorSession,
@@ -38,13 +42,13 @@ enum DocumentOperations {
         // Imported and restored texts are independent drafts. The first Save
         // requires an absent name even if a system panel confirmed Replace.
         if session.requiresNewFile,
-           request.expectedSnapshot != nil || canonical.path == session.recoveryOriginPath {
+           request.expectedSnapshot != nil || LocalDocumentURL.matches(canonical, path: session.recoveryOriginPath) {
             throw DocumentOperationError.originalDestination
         }
-        if let other = sessions.first(where: { $0 !== session && $0.documentURL == canonical }) {
+        if let other = owner(of: canonical, among: sessions, excluding: session) {
             throw DocumentOperationError.openDestination(other.name)
         }
-        if let original = session.file, canonical == original.url {
+        if let original = session.file, LocalDocumentURL.matches(canonical, path: original.url.path) {
             guard !copy else { throw DocumentOperationError.originalDestination }
             return SaveRequest(url: original.url, encoding: request.encoding, expectedSnapshot: original.diskSnapshot)
         }
@@ -61,7 +65,7 @@ enum DocumentOperations {
             if !copy { session.acceptSaved(saved) }
             return saved
         } catch DocumentFileError.externalConflict(let url) {
-            if request.url == session.documentURL {
+            if url == session.documentURL {
                 session.diskChanged = true
                 session.changed?(.presentation)
             }
@@ -83,8 +87,10 @@ enum DocumentOperations {
     static func prepareExport(_ draft: DraftRecoverySnapshot, to url: URL,
                               among sessions: [EditorSession]) throws -> DocumentExport {
         let target = try LocalDocumentURL.destination(url, followingFinalLink: false)
-        guard target.path != draft.originPath else { throw DocumentOperationError.originalDestination }
-        if let other = sessions.first(where: { $0.documentURL == target }) {
+        guard !LocalDocumentURL.matches(target, path: draft.originPath) else {
+            throw DocumentOperationError.originalDestination
+        }
+        if let other = owner(of: target, among: sessions) {
             throw DocumentOperationError.openDestination(other.name)
         }
         return DocumentExport(text: draft.text, url: target, encoding: draft.encodingHint ?? .utf8)

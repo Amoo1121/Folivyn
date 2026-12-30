@@ -28,7 +28,7 @@ final class DocumentSave {
                        failure: @escaping @MainActor (Error) -> Void) -> Bool {
         guard let file = session.file, DocumentOperations.canCapture(session),
               sessions.contains(where: { $0 === session }),
-              !sessions.contains(where: { $0 !== session && $0.documentURL == file.url }) else { return false }
+              DocumentOperations.owner(of: file.url, among: sessions, excluding: session) == nil else { return false }
         let snapshot = SavedText(session.textView.string).string
         if let active = session.saveRequest {
             guard !active.isCancelling else { return false }

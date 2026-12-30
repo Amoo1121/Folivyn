@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// A file URL can still contain an authority, a relative path or encoded
@@ -15,6 +16,17 @@ public enum LocalDocumentURL {
     public static func resolve(_ url: URL) throws -> URL {
         guard accepts(url) else { throw DocumentFileError.invalidURL(url) }
         return url.standardizedFileURL.resolvingSymlinksInPath()
+    }
+
+    /// A case-only rename can change the canonical spelling while an open
+    /// tab still owns the same name. Query only a matching candidate's parent
+    /// so missing files are protected and draft path hints are never opened.
+    package static func matches(_ destination: URL, path: String?) -> Bool {
+        guard let path else { return false }
+        let candidate = destination.path
+        if candidate == path { return true }
+        guard candidate.caseInsensitiveCompare(path) == .orderedSame else { return false }
+        return pathconf(destination.deletingLastPathComponent().path, _PC_CASE_SENSITIVE) == 0
     }
 
     /// Resolving an entire missing path can leave even its existing parent

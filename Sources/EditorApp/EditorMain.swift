@@ -479,7 +479,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         }
         opening.showFailure = { [weak self] in self?.showError($0) }
         opening.showExisting = { [weak self] url, select in
-            guard let self, let existing = sessions.first(where: { $0.documentURL == url }) else { return false }
+            guard let self, let existing = DocumentOperations.owner(of: url, among: sessions) else { return false }
             if select { tabs.selectTabViewItem(existing.item) }
             recentFiles.noteSuccessfulOpen(url)
             return true
