@@ -5,6 +5,29 @@ import XCTest
 
 final class DocumentPresentationTests: XCTestCase {
     @MainActor
+    func testEmptyDelimitedFilesAcceptTypingThenSwitchToTheParsedTable() async throws {
+        _ = NSApplication.shared
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        for (ext, separator) in [("csv", ","), ("tsv", "\t")] {
+            let url = directory.appendingPathComponent("empty." + ext)
+            let session = EditorSession(file: try DocumentFile.save("", to: url, encoding: .utf8))
+            defer { session.detach() }
+            let presentation = try XCTUnwrap(session.presentation)
+            XCTAssertFalse(presentation.showsStructure)
+            XCTAssertTrue(presentation.preferredResponder === session.textView)
+            session.textView.insertText("a" + separator + "b", replacementRange: NSRange(location: 0, length: 0))
+            XCTAssertTrue(presentation.setShowsStructure(true))
+            let csv = try XCTUnwrap(presentation.csv)
+            try await waitUntil { csv.parsed != nil }
+            XCTAssertEqual(csv.prepareEdit(row: 0, column: 1)?.value, "b")
+            XCTAssertTrue(session.undoStack.canUndo)
+            XCTAssertTrue(session.dirty)
+        }
+    }
+
+    @MainActor
     func testNewCSVPresentationAcceptsFocusBeforeItsFirstParseFinishes() throws {
         _ = NSApplication.shared
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

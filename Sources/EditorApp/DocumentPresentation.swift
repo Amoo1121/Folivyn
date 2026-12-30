@@ -60,7 +60,9 @@ final class DocumentPresentation {
         csv = nil
         json = nil
         kind = ["csv", "tsv"].contains(ext) ? .csv : (ext == "json" ? .json : .text)
-        showsStructure = supportsStructure
+        // Empty tables have no editable cells. Start in the source so a
+        // newly created CSV or TSV accepts the very first keystroke.
+        showsStructure = supportsStructure && !(kind == .csv && session.textView.textStorage?.length == 0)
         let snapshot: () -> (String, UInt64) = { [weak session] in
             guard let session else { return ("", 0) }
             return (session.textView.string, session.revision)
