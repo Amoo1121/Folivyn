@@ -31,6 +31,7 @@ final class EditorStatusBar: NSView {
         let font = NSFont.systemFont(ofSize: 11.5, weight: .medium)
         for field in [message, encoding, endings] {
             field.font = font
+            field.maximumNumberOfLines = 1
             field.lineBreakMode = .byTruncatingTail
             field.textColor = EditorTheme.secondary
             addSubview(field)
@@ -202,12 +203,14 @@ final class EditorStatusBar: NSView {
             let width = button.map { ceil($0.intrinsicContentSize.width) + 5 }
                 ?? ceil(control.attributedStringValue.size().width) + 8
             let show = !empty && right - width - 14 >= reserved
+            // Labels draw from the top. Center their single-line height while
+            // keeping the buttons' larger hit targets and centered titles.
             place(control, x: right - width, width: show ? width : 0,
-                  height: button != nil ? 24 : 17)
+                  height: button != nil ? 24 : control.intrinsicContentSize.height)
             if show { right -= width + 16 }
         }
         let width = min(messageWidth, right - left)
-        place(message, x: left, width: width, height: 17)
+        place(message, x: left, width: width, height: message.intrinsicContentSize.height)
         if hasMessage { left += width + 15 }
         let available = right - left
         let locationWidth = min(ceil(location.intrinsicContentSize.width) + 6, available)
