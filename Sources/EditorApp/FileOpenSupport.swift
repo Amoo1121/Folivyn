@@ -116,6 +116,7 @@ final class FolivynTextView: NSTextView {
     override func keyDown(with event: NSEvent) {
         WindowChecks.active?.willType(self, at: event.timestamp)
         super.keyDown(with: event)
+        WindowChecks.active?.didHandleKey(self)
     }
     #endif
 

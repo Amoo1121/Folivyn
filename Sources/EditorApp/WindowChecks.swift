@@ -25,6 +25,8 @@ final class WindowChecks {
     private let opening: DocumentOpenQueue
     private let documents: DocumentTabs
     private var started: UInt64?
+    private var keyArrival: UInt64?
+    private var keyHandled: UInt64?
     private var priorRevision: UInt64?
     private var samples = 0
     private var expected: URL?
@@ -65,6 +67,7 @@ final class WindowChecks {
     }
 
     func willType(_ view: NSTextView, at timestamp: TimeInterval) {
+        let arrival = now
         guard ready, mode == .keys, let session = documents.current,
               session.textView === view, session.documentURL == expected else { return }
         guard started == nil else {
@@ -73,6 +76,13 @@ final class WindowChecks {
         }
         started = UInt64(timestamp * 1_000_000_000)
         priorRevision = session.revision
+        keyArrival = arrival
+        keyHandled = nil
+    }
+
+    func didHandleKey(_ view: NSTextView) {
+        guard mode == .keys, started != nil, documents.current?.textView === view else { return }
+        keyHandled = now
     }
 
     func didDraw(_ view: NSTextView, in rect: NSRect) {
@@ -136,6 +146,10 @@ final class WindowChecks {
         if mode == .cold || ready {
             samples += 1
             print("MEASURE \(mode.rawValue) \(samples) \(end - start)")
+            if mode == .keys, let keyArrival, let keyHandled,
+               keyArrival >= start, keyHandled >= keyArrival, end >= keyHandled {
+                print("PHASES \(samples) \(keyArrival - start) \(keyHandled - keyArrival) \(end - keyHandled)")
+            }
             fflush(stdout)
         }
         let delay = mode == .cold ? 0.02 : ready ? 0.14 : 0.8

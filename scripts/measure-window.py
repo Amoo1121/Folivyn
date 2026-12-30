@@ -81,7 +81,16 @@ def measure(mode, executable, folder):
             len(r) != 4 or r[1] != mode or int(r[2]) != i or int(r[3]) <= 0
             for i, r in enumerate(records, 1)):
         raise RuntimeError("Incomplete window measurement")
-    return [int(row[3]) / 1e6 for row in records]
+    phases = {}
+    if mode == "keys":
+        for row in result.stdout.splitlines():
+            if row.startswith("PHASES "):
+                _, index, arrival, handled, draw = row.split()
+                values = [int(arrival), int(handled), int(draw)]
+                if sum(values) != int(records[int(index) - 1][3]):
+                    raise RuntimeError("Key intervals must add up to the original event duration")
+                phases[index] = [v / 1e6 for v in values]
+    return [int(row[3]) / 1e6 for row in records], phases
 
 
 def main():
@@ -114,12 +123,17 @@ def main():
             load = os.getloadavg()
             times = []
             for _ in range(30 if mode == "cold" else 1):
-                times += measure(mode, executable, folder)
+                durations, phases = measure(mode, executable, folder)
+                times += durations
             ordered = sorted(times)
             summary = {label: round(ordered[math.ceil(len(times) * q) - 1], 3)
                        for label, q in [("p50", .5), ("p95", .95), ("max", 1)]}
             print(mode, "ms", summary, flush=True)
             report["trials"][mode] = dict(ms=times, summary=summary, load=load)
+            if mode == "keys":
+                # Reentrant draws can finish before keyDown returns. Such
+                # events remain in the main set, with no phase breakdown.
+                report["key_phases_ms"] = dict(columns=["delivery", "keyDown", "after_keyDown"], rows=phases)
             (BUILD / f"{args.mode}.json").write_text(json.dumps(report, indent=2) + "\n")
 
 
