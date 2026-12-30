@@ -277,6 +277,9 @@ final class FileOpenSupportTests: XCTestCase {
         let store = FakeRecentStore(urls: [first, first, second, missing, URL(string: "https://example.invalid")!])
         var opened = [URL]()
         let coordinator = RecentFilesCoordinator(store: store, onOpen: { opened.append($0) })
+        XCTAssertEqual(store.readCount, 0)
+        coordinator.menuNeedsUpdate(coordinator.menu)
+        XCTAssertEqual(store.readCount, 1)
         XCTAssertEqual(coordinator.menu.items.filter { $0.representedObject is URL }.count, 3)
         XCTAssertTrue(coordinator.menu.items[0].title.contains("first"))
         XCTAssertTrue(coordinator.menu.items[1].title.contains("second"))
@@ -290,6 +293,7 @@ final class FileOpenSupportTests: XCTestCase {
         XCTAssertFalse(coordinator.noteSuccessfulOpen(missing))
         XCTAssertTrue(coordinator.noteSuccessfulOpen(first))
         XCTAssertEqual(store.notes, [first.resolvingSymlinksInPath()])
+        XCTAssertEqual(store.readCount, 2, "Opening a document must not enumerate history")
         XCTAssertFalse(coordinator.noteSuccessfulOpen(directory))
     }
 
@@ -303,6 +307,7 @@ final class FileOpenSupportTests: XCTestCase {
         let strings = RecentFilesStrings(menuTitle: "最近打开", empty: "暂无最近文件", clear: "清除菜单")
         let coordinator = RecentFilesCoordinator(strings: strings, store: store, onOpen: { _ in })
         XCTAssertEqual(coordinator.menu.title, "最近打开")
+        coordinator.menuNeedsUpdate(coordinator.menu)
         XCTAssertEqual(coordinator.menu.items.filter { $0.representedObject is URL }.count, 1)
         XCTAssertEqual(store.clearCount, 0)
         coordinator.menuNeedsUpdate(coordinator.menu)
@@ -322,11 +327,16 @@ final class FileOpenSupportTests: XCTestCase {
 
 @MainActor
 private final class FakeRecentStore: RecentDocumentStore {
-    var recentDocumentURLs: [URL]
+    private var urls: [URL]
+    private(set) var readCount = 0
+    var recentDocumentURLs: [URL] {
+        readCount += 1
+        return urls
+    }
     var maximumRecentDocumentCount = 10
     var notes = [URL]()
     var clearCount = 0
-    init(urls: [URL]) { recentDocumentURLs = urls }
+    init(urls: [URL]) { self.urls = urls }
     func note(_ url: URL) { notes.append(url) }
-    func clear() { clearCount += 1; recentDocumentURLs = [] }
+    func clear() { clearCount += 1; urls = [] }
 }

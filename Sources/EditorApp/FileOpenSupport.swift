@@ -203,7 +203,6 @@ final class RecentFilesCoordinator: NSObject, NSMenuDelegate {
         super.init()
         menu.delegate = self
         menu.autoenablesItems = false
-        rebuildMenu()
     }
 
     /// Call only after the normal document-open/save path succeeds. History does
@@ -212,23 +211,34 @@ final class RecentFilesCoordinator: NSObject, NSMenuDelegate {
     func noteSuccessfulOpen(_ url: URL) -> Bool {
         guard let canonical = try? FileDropURLs.validate([url]).first else { return false }
         store.note(canonical)
-        rebuildMenu()
         return true
     }
 
-    func menuNeedsUpdate(_ menu: NSMenu) { rebuildMenu() }
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        guard menu === self.menu else { return }
+        rebuildMenu()
+    }
 
     func rebuildMenu() {
         menu.removeAllItems()
+        // Read one system snapshot only when the user requests the list.
+        // A stale or unmounted path should never delay typing or a save.
+        let recent = store.recentDocumentURLs
+        let limit = min(32, max(0, store.maximumRecentDocumentCount))
         var seen = Set<URL>()
-        let urls = store.recentDocumentURLs.compactMap(FileDropURLs.canonicalLocalURL).filter { seen.insert($0).inserted }
-        let visible = Array(urls.prefix(min(32, max(0, store.maximumRecentDocumentCount))))
+        var visible = [URL]()
+        for url in recent {
+            guard visible.count < limit else { break }
+            guard LocalDocumentURL.accepts(url) else { continue }
+            let path = url.standardizedFileURL
+            if seen.insert(path).inserted { visible.append(path) }
+        }
         let titles = FileDisplay.titles(visible.map { ($0.lastPathComponent, $0) })
         for (url, title) in zip(visible, titles) {
             let item = NSMenuItem(title: title, action: #selector(openRecentItem(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = url
-            item.toolTip = url.path
+            item.toolTip = FileDisplay.sanitized(url.path)
             menu.addItem(item)
         }
         if visible.isEmpty {
@@ -239,7 +249,7 @@ final class RecentFilesCoordinator: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         let clear = NSMenuItem(title: strings.clear, action: #selector(clearFromMenu(_:)), keyEquivalent: "")
         clear.target = self
-        clear.isEnabled = !store.recentDocumentURLs.isEmpty
+        clear.isEnabled = !recent.isEmpty
         menu.addItem(clear)
     }
 
