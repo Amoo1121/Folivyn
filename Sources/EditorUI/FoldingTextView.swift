@@ -333,6 +333,9 @@ open class FoldingTextView: NSTextView {
         let selection = selectedRanges.map(\.rangeValue)
         guard let first = closed.first(where: { selection.contains(where: $0.intersects) }),
               let index = map.line(atOffset: first.header) else { return }
+        // Anchor before invalidating layout. Otherwise a fold containing the
+        // entire viewport can leave TextKit at an empty estimated position.
         setSelectedRange(NSRange(location: map.lines[index].end, length: 0))
+        super.scrollRangeToVisible(selectedRange())
     }
 }

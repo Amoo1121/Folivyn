@@ -207,6 +207,59 @@ final class FoldingTextViewTests: XCTestCase {
     }
 
     @MainActor
+    func testCollapsingThousandsOfLinesNearTheBottomLeavesAUsableViewport() async throws {
+        let source = "root:\n" + (1...4_000).map { "  item\($0): data\n" }.joined() + "next: true\n"
+        let fixture = try Fixture(source)
+        defer { fixture.close() }
+        try await fixture.waitUntilReady()
+        let view = fixture.view
+        XCTAssertTrue(fixture.session.goToLine(3_980))
+        fixture.layout()
+        XCTAssertTrue(view.performFold(.fold))
+        fixture.layout()
+        try await Task.sleep(for: .milliseconds(40))
+        XCTAssertEqual(fixture.visible, [1, 4_002, 4_003])
+        XCTAssertEqual(view.selectedRange(), NSRange(location: 5, length: 0))
+        XCTAssertLessThanOrEqual(view.frame.height, fixture.session.scrollView.bounds.height + 40)
+        XCTAssertTrue(view.performFold(.unfoldAll))
+        XCTAssertTrue(fixture.visible.contains(2))
+        // Reproduce scrolling away from the caret before using the menu.
+        let target = try XCTUnwrap(fixture.session.lineRuler.currentIndex?.insertionRange(forLine: 3_800))
+        view.scrollRangeToVisible(target)
+        fixture.layout()
+        XCTAssertFalse(fixture.visible.contains(1))
+        XCTAssertTrue(view.performFold(.foldAll))
+        fixture.layout()
+        try await Task.sleep(for: .milliseconds(40))
+        XCTAssertEqual(fixture.visible, [1, 4_002, 4_003])
+        XCTAssertEqual(view.string, source)
+        XCTAssertFalse(fixture.session.dirty)
+    }
+
+    @MainActor
+    func testUndoOfAnEditInsideANowFoldedRegionRevealsTheRestoredText() async throws {
+        let before = "settings:\n  title: sun\nend: true"
+        let fixture = try Fixture(before)
+        defer { fixture.close() }
+        try await fixture.waitUntilReady()
+        let view = fixture.view
+        view.insertText("moon", replacementRange: (before as NSString).range(of: "sun"))
+        view.breakUndoCoalescing()
+        try await fixture.waitUntilReady()
+        XCTAssertTrue(view.performFold(.fold))
+        XCTAssertEqual(fixture.visible, [1, 3])
+        fixture.session.undoStack.undo()
+        try await fixture.waitUntilReady()
+        XCTAssertEqual(view.string, before)
+        XCTAssertEqual(fixture.visible, [1, 2, 3])
+        XCTAssertFalse(fixture.session.dirty)
+        fixture.session.undoStack.redo()
+        try await fixture.waitUntilReady()
+        XCTAssertEqual(view.string, before.replacingOccurrences(of: "sun", with: "moon"))
+        XCTAssertTrue(fixture.session.dirty)
+    }
+
+    @MainActor
     func testSaveAndReloadKeepEveryHiddenByteAndClearStaleFolds() async throws {
         let before = "version: 1\r\nprofile:\r\n  name: 杭州🛥️\r\n  label: e\u{301}\r\nnext: 2\r\n"
         let fixture = try Fixture(before)
