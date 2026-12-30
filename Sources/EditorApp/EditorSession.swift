@@ -256,6 +256,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         guard isScalarBoundary(range.location), isScalarBoundary(NSMaxRange(range)),
               source.substring(with: range).utf16.elementsEqual(expected.utf16) else { return false }
         if expected.utf16.elementsEqual(replacement.utf16) { return true }
+        textView.revealForEdit(in: range)
         textView.breakUndoCoalescing()
         undoStack.beginUndoGrouping()
         // AppKit registers its inverse edit during shouldChangeText, so the

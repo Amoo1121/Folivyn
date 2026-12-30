@@ -224,16 +224,26 @@ open class FoldingTextView: NSTextView {
         super.showFindIndicator(for: range)
     }
 
+    /// The host can explicitly reveal an already validated command range
+    /// before beginning a native edit transaction, including newline conversion.
+    @discardableResult
+    public func revealForEdit(in range: NSRange) -> Bool {
+        guard !closed.isEmpty, range.location != NSNotFound, !hasMarkedText() else { return false }
+        let count = closed.count
+        closed.removeAll { block in
+            block.intersects(range) ||
+                (range.length > 0 && NSMaxRange(range) == block.body.lowerBound)
+        }
+        guard closed.count != count else { return false }
+        applyVisibility()
+        return true
+    }
+
     open override func shouldChangeText(in range: NSRange, replacementString: String?) -> Bool {
-        if !closed.isEmpty, range.location != NSNotFound {
-            let count = closed.count
-            closed.removeAll { block in
-                block.intersects(range) ||
-                    (range.length > 0 && NSMaxRange(range) == block.body.lowerBound)
-            }
-            // A backspace at the next visible row or a forward delete on the
-            // header must reveal the boundary before deleting unseen content.
-            if closed.count != count { applyVisibility(); return false }
+        // Reveal before a boundary deletion so Backspace and Forward Delete
+        // cannot consume unseen data. Undo and Redo have exact inverse ranges.
+        if revealForEdit(in: range), undoManager?.isUndoing != true, undoManager?.isRedoing != true {
+            return false
         }
         return super.shouldChangeText(in: range, replacementString: replacementString)
     }

@@ -207,6 +207,55 @@ final class FoldingTextViewTests: XCTestCase {
     }
 
     @MainActor
+    func testSaveAndReloadKeepEveryHiddenByteAndClearStaleFolds() async throws {
+        let before = "version: 1\r\nprofile:\r\n  name: 杭州🛥️\r\n  label: e\u{301}\r\nnext: 2\r\n"
+        let fixture = try Fixture(before)
+        defer { fixture.close() }
+        try await fixture.waitUntilReady()
+        let view = fixture.view, session = fixture.session
+        let url = try XCTUnwrap(session.documentURL)
+        XCTAssertTrue(view.toggleFold(at: 1))
+        view.insertText("19", replacementRange: (before as NSString).range(of: "1"))
+        view.breakUndoCoalescing()
+        try await fixture.waitUntilReady()
+        XCTAssertEqual(fixture.visible, [1, 2, 5, 6])
+        let expected = before.replacingOccurrences(of: "1", with: "19")
+        XCTAssertEqual(session.recoveryContent.map { Data($0.text.utf8) }, Data(expected.utf8))
+        XCTAssertTrue(DocumentSave.submit(session, among: [session]) { XCTFail("\($0)") })
+        let request = try XCTUnwrap(session.saveRequest)
+        let finished = await request.finish()
+        XCTAssertTrue(finished)
+        XCTAssertEqual(try Data(contentsOf: url), Data(expected.utf8))
+        XCTAssertEqual(fixture.visible, [1, 2, 5, 6])
+        XCTAssertFalse(session.dirty)
+        let external = expected.replacingOccurrences(of: "杭州", with: "大理")
+        try Data(external.utf8).write(to: url, options: .atomic)
+        session.reload(try DocumentFile.read(url))
+        try await fixture.waitUntilReady()
+        XCTAssertEqual(fixture.visible, Array(1...6))
+        XCTAssertEqual(Data(view.string.utf8), Data(external.utf8))
+        XCTAssertFalse(view.canPerformFold(.unfoldAll))
+        XCTAssertFalse(session.dirty)
+        XCTAssertFalse(session.undoStack.canUndo)
+    }
+
+    @MainActor
+    func testExplicitLineEndingCommandConvertsHiddenRowsOnFirstAttemptAndUndoesOnce() async throws {
+        let before = "root:\r\n  child: 中\r\n  n: 1\r\nother: 2\r\n"
+        let fixture = try Fixture(before)
+        defer { fixture.close() }
+        try await fixture.waitUntilReady()
+        XCTAssertTrue(fixture.view.toggleFold(at: 0))
+        let success = await fixture.session.applyNewlineConversion(.lf, actionName: "Use LF")
+        XCTAssertTrue(success)
+        XCTAssertEqual(fixture.view.string, before.replacingOccurrences(of: "\r\n", with: "\n"))
+        XCTAssertFalse(fixture.view.canPerformFold(.unfoldAll))
+        fixture.session.undoStack.undo()
+        XCTAssertEqual(fixture.view.string, before)
+        XCTAssertFalse(fixture.session.dirty)
+    }
+
+    @MainActor
     func testFindCanRevealAHiddenRangeBeforeChangingSelection() async throws {
         let fixture = try Fixture("first:\n  id: 1\nsecond:\n  id: 2\nend: true")
         defer { fixture.close() }
