@@ -51,6 +51,9 @@
 "long_line.exported" = "The complete draft was exported. Its recovery copy is still available.";
 "long_line.rejected" = "The edit would create a paragraph longer than 2,097,152 UTF-16 units. Your text is unchanged. Try splitting the input into shorter lines.";
 "long_line.draft" = "This draft has an extremely long line. Export its full text to a new file. The recovery copy will remain available.";
+"status.position" = "Ln %ld, Col %ld";
+"status.selection" = "%ld selected";
+"status.units" = "%@ (UTF-16)";
 "status.unsaved" = "Unsaved";
 "status.disk_changed" = "File changed on disk. Reload or save a copy.";
 "status.new_document" = "New document";

@@ -6,38 +6,29 @@ import EditorUI
 /// displayed names, including disambiguation when a background tab arrives.
 @MainActor
 final class EditorWindowContent: NSView {
-    let status = NSTextField(labelWithString: "")
+    let status: EditorStatusBar
     let toolbar: EditorToolbar
     var saveButton: NSToolbarItem { toolbar.save }
     var reloadButton: NSToolbarItem { toolbar.reload }
     var viewMode: NSSegmentedControl { toolbar.viewMode }
-    let openingIndicator = NSProgressIndicator()
+    var openingIndicator: NSProgressIndicator { status.openingIndicator }
 
     let strip: DocumentTabStrip
 
     init(documents: DocumentTabs, target: EditorApplication) {
         let tabs = documents.view
         toolbar = EditorToolbar(target: target)
+        status = EditorStatusBar(target: target)
         strip = DocumentTabStrip(documents: documents, target: target)
         strip.onClose = { [weak target] id in target?.closeTab(id: id) }
         super.init(frame: .zero)
-        openingIndicator.style = .spinning
-        openingIndicator.controlSize = .small
-        openingIndicator.isDisplayedWhenStopped = false
         tabs.tabViewType = .noTabsNoBorder
         tabs.allowsTruncatedLabels = true
-        status.font = .systemFont(ofSize: 11)
-        status.textColor = .secondaryLabelColor
-        status.lineBreakMode = .byTruncatingMiddle
-        for view in [strip, tabs, status, openingIndicator] {
+        for view in [strip, tabs, status] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
         NSLayoutConstraint.activate([
-            openingIndicator.widthAnchor.constraint(equalToConstant: 16),
-            openingIndicator.heightAnchor.constraint(equalToConstant: 16),
-            openingIndicator.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
-            openingIndicator.centerYAnchor.constraint(equalTo: status.centerYAnchor),
             strip.topAnchor.constraint(equalTo: topAnchor),
             strip.leadingAnchor.constraint(equalTo: leadingAnchor),
             strip.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -45,11 +36,11 @@ final class EditorWindowContent: NSView {
             tabs.topAnchor.constraint(equalTo: strip.bottomAnchor),
             tabs.leadingAnchor.constraint(equalTo: leadingAnchor),
             tabs.trailingAnchor.constraint(equalTo: trailingAnchor),
-            tabs.bottomAnchor.constraint(equalTo: status.topAnchor, constant: -7),
-            status.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
-            status.trailingAnchor.constraint(equalTo: openingIndicator.leadingAnchor, constant: -7),
-            status.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -9),
-            status.heightAnchor.constraint(equalToConstant: 16)
+            tabs.bottomAnchor.constraint(equalTo: status.topAnchor),
+            status.leadingAnchor.constraint(equalTo: leadingAnchor),
+            status.trailingAnchor.constraint(equalTo: trailingAnchor),
+            status.bottomAnchor.constraint(equalTo: bottomAnchor),
+            status.heightAnchor.constraint(equalToConstant: 32)
         ])
     }
 
@@ -62,16 +53,7 @@ final class EditorWindowContent: NSView {
     }
 
     func showOpening(_ url: URL?) {
-        guard let url else {
-            openingIndicator.stopAnimation(nil)
-            openingIndicator.toolTip = nil
-            openingIndicator.setAccessibilityLabel(nil)
-            return
-        }
-        let text = L10n.format(.openingFile, FileDisplay.singleLine(url.lastPathComponent))
-        openingIndicator.toolTip = text
-        openingIndicator.setAccessibilityLabel(text)
-        openingIndicator.startAnimation(nil)
+        status.showOpening(url)
     }
 
     func refresh(_ session: EditorSession, in documents: DocumentTabs, recoveryUnavailable: Bool) {
@@ -86,39 +68,6 @@ final class EditorWindowContent: NSView {
         if window.representedURL != session.documentURL { window.representedURL = session.documentURL }
         if window.isDocumentEdited != dirty { window.isDocumentEdited = dirty }
         toolbar.update(for: session)
-        let text = statusText(for: session, dirty: dirty, recoveryUnavailable: recoveryUnavailable)
-        if status.stringValue != text {
-            status.stringValue = text
-            status.toolTip = text
-        }
-    }
-
-    private func statusText(for session: EditorSession, dirty: Bool, recoveryUnavailable: Bool) -> String {
-        let path = session.documentURL.map { FileDisplay.sanitized($0.path) }
-        if session.isReadOnly {
-            var parts = [L10n.text(.readOnlyPreview)]
-            if session.previewReason == .longLine { parts.append(L10n.text(.longLinePreview)) }
-            if let path { parts.append(path) }
-            return parts.joined(separator: "  ·  ")
-        }
-        let encoding = session.importEncoding.map { $0.rawValue + " → " + session.saveEncoding.displayName }
-            ?? session.saveEncoding.displayName
-        var parts = [encoding, SyntaxHighlighter.languageName(for: session.formatURL, override: session.languageOverride)]
-        if recoveryUnavailable { parts.append(L10n.text(.recoveryUnavailable)) }
-        if let index = session.lineRuler.currentIndex {
-            switch index.newlineStyle {
-            case .none: parts.append(L10n.text(.noLineEndings))
-            case .mixed: parts.append(L10n.text(.mixedLineEndings))
-            default: parts.append(index.newlineStyle.rawValue)
-            }
-        } else if session.lineRuler.lastError != nil { parts.append(L10n.text(.lineIndexUnavailable)) }
-        if session.syntax.isLimited { parts.append(L10n.text(session.syntax.isDense ? .denseSyntax : .largeText)) }
-        if session.usesLongLineLayout { parts.append(L10n.text(.longLineLayout)) }
-        if dirty { parts.append(L10n.text(.unsaved)) }
-        if session.saveRequest != nil { parts.append(L10n.text(.saving)) }
-        else if session.reloadRequest != nil { parts.append(L10n.text(.reloading)) }
-        else if session.diskChanged { parts.append(L10n.text(.diskChanged)) }
-        parts.append(path ?? L10n.text(.newDocument))
-        return parts.joined(separator: "  ·  ")
+        status.update(for: session, dirty: dirty, recoveryUnavailable: recoveryUnavailable)
     }
 }

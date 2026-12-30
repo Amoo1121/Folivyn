@@ -5,6 +5,87 @@ import XCTest
 @testable import EditorApp
 
 final class EditorWindowContentTests: XCTestCase {
+    func testCaretUsesGraphemesAcrossCRLFAndBoundsWorkForLargeSelections() throws {
+        let line = "👩🏽‍💻e\u{301}文件"
+        let source = "文\r\n" + line + "\n" + String(repeating: "🙂", count: 3_000)
+        let index = try TextLineIndex.build(source)
+        func point(_ range: NSRange) -> CaretLocation? {
+            CaretLocation(source: source as NSString, index: index, range: range)
+        }
+        let prefix = "文\r\n👩🏽‍💻e\u{301}".utf16.count
+        let cursor = try XCTUnwrap(point(NSRange(location: prefix, length: 2)))
+        XCTAssertEqual(cursor.line, 2)
+        XCTAssertEqual(cursor.column, 3)
+        XCTAssertEqual(cursor.selection, 2)
+        XCTAssertFalse(cursor.usesUTF16)
+        let end = try XCTUnwrap(point(NSRange(location: index.utf16Count, length: 0)))
+        XCTAssertTrue(end.usesUTF16)
+        XCTAssertTrue(end.label.contains("UTF-16"))
+        XCTAssertEqual(end.column, 6_001)
+        let all = try XCTUnwrap(point(NSRange(location: 0, length: index.utf16Count)))
+        XCTAssertTrue(all.usesUTF16)
+        XCTAssertEqual(all.selection, index.utf16Count)
+        XCTAssertNil(point(NSRange(location: NSNotFound, length: 0)))
+        XCTAssertNil(point(NSRange(location: index.utf16Count, length: 1)))
+        XCTAssertNil(CaretLocation(source: "different", index: index, range: NSRange(location: 0, length: 0)))
+    }
+
+    @MainActor
+    func testStatusPrioritizesSafetyAtMinimumWidthAndClearsThePreviousURL() async throws {
+        try withWindow { _, tabs, content, folder in
+            let url = folder.appendingPathComponent(String(repeating: "long-file-name", count: 12) + ".py")
+            let session = EditorSession(file: try DocumentFile.save("a\nb\n", to: url, encoding: .utf8))
+            tabs.add(session)
+            let bar = content.status
+            content.refresh(session, in: tabs, recoveryUnavailable: false)
+            content.layoutSubtreeIfNeeded()
+            XCTAssertFalse(bar.location.isHidden)
+            XCTAssertTrue(bar.location.toolTip?.contains(url.path) == true)
+            XCTAssertLessThanOrEqual(bar.location.frame.maxX, bar.encoding.frame.minX)
+            XCTAssertFalse(bar.encoding.isHidden)
+            XCTAssertGreaterThanOrEqual(bar.encoding.frame.width, bar.encoding.attributedStringValue.size().width + 4)
+            session.diskChanged = true
+            content.refresh(session, in: tabs, recoveryUnavailable: true)
+            content.layoutSubtreeIfNeeded()
+            XCTAssertFalse(bar.message.isHidden)
+            XCTAssertTrue(bar.message.stringValue.contains(L10n.text(.diskChanged)))
+            XCTAssertTrue(bar.message.stringValue.contains(L10n.text(.recoveryUnavailable)))
+            for view in bar.subviews where !view.isHidden && view !== bar.message {
+                XCTAssertFalse(bar.message.frame.intersects(view.frame))
+            }
+            let blank = EditorSession()
+            tabs.add(blank)
+            content.refresh(blank, in: tabs, recoveryUnavailable: false)
+            content.layoutSubtreeIfNeeded()
+            XCTAssertTrue(bar.location.isHidden)
+            XCTAssertNil(bar.location.toolTip)
+            XCTAssertEqual(bar.message.stringValue, L10n.text(.newDocument))
+            XCTAssertFalse(bar.stringValue.contains(url.path))
+        }
+    }
+
+    @MainActor
+    func testStatusClearsStalePositionsAndSelectionCallbacksOnDetach() async throws {
+        _ = NSApplication.shared
+        let session = EditorSession()
+        let target = EditorApplication()
+        let bar = EditorStatusBar(target: target)
+        session.selectionChanged = { [weak session] in
+            if let session { bar.updatePosition(for: session) }
+        }
+        session.textView.insertText("first\r\n你好", replacementRange: NSRange(location: 0, length: 0))
+        for _ in 0..<150 where session.lineRuler.displayedRevision != session.revision {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        session.textView.setSelectedRange(NSRange(location: 8, length: 0))
+        XCTAssertEqual(bar.position.title, L10n.format(.caretPosition, 2, 2))
+        session.lineRuler.invalidate()
+        bar.updatePosition(for: session)
+        XCTAssertTrue(bar.position.title.isEmpty)
+        session.detach()
+        XCTAssertNil(session.selectionChanged)
+    }
+
     @MainActor
     private func withWindow(_ body: (NSWindow, DocumentTabs, EditorWindowContent, URL) throws -> Void) throws {
         _ = NSApplication.shared

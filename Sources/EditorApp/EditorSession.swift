@@ -43,6 +43,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     }
     var diskChanged = false
     var changed: (() -> Void)?
+    var selectionChanged: (() -> Void)?
     var sourceChanged: (() -> Void)?
     var recoveryChanged: (() -> Void)?
     var rejectedLongLine: (() -> Void)?
@@ -278,6 +279,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
 
     func textViewDidChangeSelection(_ notification: Notification) {
         presentation?.sourceSelectionDidChange()
+        selectionChanged?()
     }
 
     @discardableResult
@@ -326,6 +328,7 @@ final class EditorSession: NSObject, NSTextViewDelegate {
     /// tab. Disconnect the window before cancelling work that can call back.
     func detach() {
         changed = nil
+        selectionChanged = nil
         sourceChanged = nil
         recoveryChanged = nil
         rejectedLongLine = nil

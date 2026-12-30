@@ -181,17 +181,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         addFindAction(.findPrevious, .previousMatch, "g", modifiers: [.command, .shift], to: edit)
         addFindAction(.useSelectionForFind, .setSearchString, "e", to: edit)
         addAction(L10n.text(.goToLine), #selector(goToLine), "l", to: edit)
-        let languages = NSMenu(title: L10n.text(.language))
-        let automatic = languages.addItem(withTitle: L10n.text(.automaticLanguage), action: #selector(changeLanguage(_:)), keyEquivalent: "")
-        automatic.target = self
-        automatic.tag = -1
-        languages.addItem(.separator())
-        for (index, language) in SyntaxLanguage.allCases.enumerated() {
-            let item = languages.addItem(withTitle: language.displayName, action: #selector(changeLanguage(_:)), keyEquivalent: "")
-            item.target = self
-            item.tag = index
-        }
-        addMenu(L10n.text(.language), menu: languages, to: edit)
+        addMenu(L10n.text(.language), menu: languageMenu(), to: edit)
         let newlines = NSMenu(title: L10n.text(.convertLineEndings))
         for (index, target) in NewlineConversion.Target.allCases.enumerated() {
             let item = newlines.addItem(withTitle: target.rawValue, action: #selector(convertLineEndings(_:)), keyEquivalent: "")
@@ -327,6 +317,10 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
             guard let session else { return }
             self?.refresh(session)
         }
+        session.selectionChanged = { [weak self, weak session] in
+            guard let self, let session, session === current else { return }
+            content.status.updatePosition(for: session)
+        }
         session.recoveryChanged = { [weak self, weak session] in
             guard let self, let session, !session.isReadOnly else { return }
             if session.needsRecovery { recovery?.schedule(documentID: session.id) }
@@ -365,6 +359,20 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         guard window.attachedSheet == nil else { return }
         addSession(EditorSession())
     }
+    func languageMenu() -> NSMenu {
+        let languages = NSMenu(title: L10n.text(.language))
+        let automatic = languages.addItem(withTitle: L10n.text(.automaticLanguage), action: #selector(changeLanguage(_:)), keyEquivalent: "")
+        automatic.target = self
+        automatic.tag = -1
+        languages.addItem(.separator())
+        for (index, language) in SyntaxLanguage.allCases.enumerated() {
+            let item = languages.addItem(withTitle: language.displayName, action: #selector(changeLanguage(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = index
+        }
+        return languages
+    }
+
     @objc private func changeLanguage(_ sender: NSMenuItem) {
         guard let session = current, !session.isReadOnly, window.attachedSheet == nil, !session.textView.hasMarkedText() else { return }
         session.languageOverride = SyntaxLanguage.allCases.indices.contains(sender.tag) ? SyntaxLanguage.allCases[sender.tag] : nil
@@ -411,7 +419,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         }
     }
 
-    @objc private func goToLine() {
+    @objc func goToLine() {
         guard let session = current, !session.isReadOnly, window.attachedSheet == nil, !session.textView.hasMarkedText(),
               let index = session.lineRuler.currentIndex else { return }
         let revision = session.revision
