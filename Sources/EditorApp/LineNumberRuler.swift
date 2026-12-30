@@ -66,6 +66,10 @@ final class LineNumberRuler: NSRulerView {
 
     override var isFlipped: Bool { true }
 
+    var indexForReload: TextLineIndex? {
+        !pendingStorageChanges && displayedRevision == currentRevision() ? currentIndex : nil
+    }
+
     /// Use TextKit's committed range. A proposed change can be rejected by
     /// the input method, and a single command can make multiple edits.
     @objc private func storageEdited(_ note: Notification) {
@@ -85,8 +89,15 @@ final class LineNumberRuler: NSRulerView {
 
     /// Call for every source revision (including undo, redo and Reload). No stale
     /// index remains available for Go to Line while the replacement is pending.
-    func refresh() {
+    func refresh(prepared: TextLineIndex? = nil) {
         let revision = currentRevision()
+        if let prepared, prepared.utf16Count == sourceTextView?.textStorage?.length {
+            invalidate()
+            currentIndex = prepared
+            displayedRevision = revision
+            updateWidth(for: prepared)
+            return
+        }
         if displayedRevision == revision, currentIndex != nil { needsDisplay = true; return }
         if pendingRevision == revision { return }
         if let previous = displayedRevision, previous &+ 1 == revision, pendingStorageChanges,

@@ -5,6 +5,7 @@ import EditorUI
 /// A point in the source, independent of soft wrapping. Avoid a whole-string
 /// bridge (or a long Unicode segmentation pass) on every selection change.
 struct CaretLocation: Equatable {
+    static let characterLimit = 4_096
     let line: Int
     let column: Int
     let selection: Int
@@ -17,7 +18,7 @@ struct CaretLocation: Equatable {
               range.length >= 0, range.length <= source.length - range.location else { return nil }
         self.line = line
         let prefixLength = range.location - start
-        usesUTF16 = prefixLength + range.length > 4_096
+        usesUTF16 = prefixLength + range.length > Self.characterLimit
         if usesUTF16 {
             column = prefixLength + 1
             selection = range.length

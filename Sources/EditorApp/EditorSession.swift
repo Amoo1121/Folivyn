@@ -360,9 +360,11 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         changed?(.presentation)
     }
 
-    func reload(_ loaded: LoadedTextFile, longLines: Bool? = nil) {
-        guard !isReadOnly else { return }
-        let selection = textView.selectedRange()
+    func reload(_ loaded: LoadedTextFile, longLines: Bool? = nil, placement: ReloadSelection? = nil) {
+        guard !isReadOnly, let previous = textView.textStorage?.mutableString else { return }
+        let positions = placement ?? ReloadSelection(from: previous as String, index: lineRuler.indexForReload,
+                                                     to: loaded.text)
+        let selection = positions.map(textView.selectedRange(), from: previous, to: loaded.text as NSString)
         let origin = scrollView.contentView.bounds.origin
         textView.unmarkText()
         if !usesLongLineLayout, longLines ?? (TextLayoutBudget.layout(for: loaded.text) == .horizontal) {
@@ -370,12 +372,10 @@ final class EditorSession: NSObject, NSTextViewDelegate {
         }
         textView.string = loaded.text
         revision &+= 1
-        lineRuler.refresh()
+        lineRuler.refresh(prepared: positions.after)
         sourceChanged?()
         undoStack.removeAllActions()
-        let count = (loaded.text as NSString).length
-        let location = min(selection.location, count)
-        textView.setSelectedRange(NSRange(location: location, length: min(selection.length, count - location)))
+        textView.setSelectedRange(selection)
         acceptSaved(loaded)
         scrollView.contentView.scroll(to: origin)
         scrollView.reflectScrolledClipView(scrollView.contentView)

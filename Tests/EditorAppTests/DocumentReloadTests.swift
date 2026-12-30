@@ -16,6 +16,65 @@ final class DocumentReloadTests: XCTestCase {
     override func tearDownWithError() throws { try FileManager.default.removeItem(at: folder) }
 
     @MainActor
+    func testReloadKeepsSecondLineStartAfterLongerUnicodeHeader() async throws {
+        _ = NSApplication.shared
+        let before = "# 保存 🦊\r\n"
+        let after = "# external 替换 🦊\r\n"
+        let body = "print(\"Folivyn\")\r\n"
+        let url = folder.appendingPathComponent("example.py")
+        let file = try DocumentFile.save(before + body, to: url, encoding: .utf8BOM)
+        let session = EditorSession(file: file)
+        defer { session.detach() }
+        let request = try XCTUnwrap(DocumentReload(session))
+        try Data(("\u{FEFF}" + after + body).utf8).write(to: url, options: .atomic)
+        var applied = false
+        XCTAssertTrue(request.start(isEligible: { true }) { outcome in
+            guard case .applied = outcome else { return XCTFail("Expected a successful reload") }
+            applied = true
+        })
+        // Use the selection at completion, even before the first gutter index is ready.
+        session.textView.setSelectedRange(NSRange(location: before.utf16.count, length: 0))
+        try await waitUntil { applied }
+        XCTAssertEqual(session.textView.selectedRange(), NSRange(location: after.utf16.count, length: 0))
+        XCTAssertEqual(session.textView.string, after + body)
+        XCTAssertEqual(session.file?.encoding, .utf8BOM)
+        XCTAssertEqual(session.lineRuler.displayedRevision, session.revision)
+        XCTAssertEqual(session.lineRuler.currentIndex?.range(forLine: 2)?.location, after.utf16.count)
+        XCTAssertFalse(session.dirty)
+    }
+
+    @MainActor
+    func testEqualLengthReplacementUpdatesGutterAndUsesTheLatestMultilineSelection() async throws {
+        _ = NSApplication.shared
+        let before = "A\n🦊abcd\nxyz"
+        let after = "ABC\r\n中ab\nxyz"
+        XCTAssertEqual(before.utf16.count, after.utf16.count)
+        let url = folder.appendingPathComponent("changed.txt")
+        let file = try DocumentFile.save(before, to: url, encoding: .utf8)
+        let session = EditorSession(file: file)
+        defer { session.detach() }
+        try await waitUntil { session.lineRuler.indexForReload != nil }
+        try Data(after.utf8).write(to: url, options: .atomic)
+        let gate = ReloadGate()
+        defer { gate.release() }
+        let request = try XCTUnwrap(DocumentReload(session))
+        var applied = false
+        XCTAssertTrue(request.start(reader: gate.reader, isEligible: { true }) { outcome in
+            guard case .applied = outcome else { return XCTFail("Expected a successful reload") }
+            applied = true
+        })
+        try await waitUntil { gate.started }
+        session.textView.setSelectedRange((before as NSString).range(of: "abcd\nxy"))
+        gate.release()
+        try await waitUntil { applied }
+        XCTAssertEqual(session.textView.selectedRange(), (after as NSString).range(of: "ab\nxy"))
+        XCTAssertEqual(session.lineRuler.currentIndex?.newlineStyle, .mixed)
+        XCTAssertTrue(session.goToLine(2))
+        XCTAssertEqual(session.textView.selectedRange(), NSRange(location: 5, length: 0))
+        XCTAssertFalse(session.dirty)
+    }
+
+    @MainActor
     private func edited() -> EditorSession {
         _ = NSApplication.shared
         let session = EditorSession(file: original)

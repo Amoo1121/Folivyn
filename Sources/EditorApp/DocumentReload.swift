@@ -12,7 +12,8 @@ final class DocumentReload {
     private let original: LoadedTextFile
     private let revision: UInt64
     private let working: SavedText
-    private var worker: Task<FileOpeningDecision, Error>?
+    private typealias Read = (decision: FileOpeningDecision, selection: ReloadSelection?)
+    private var worker: Task<Read, Error>?
     private(set) var cancelled = false
 
     init?(_ session: EditorSession) {
@@ -40,9 +41,14 @@ final class DocumentReload {
         guard let session, session.reloadRequest == nil, stillCurrent(session), isEligible() else { return false }
         session.reloadRequest = self
         let original = self.original
-        let task = Task.detached(priority: .userInitiated) {
+        let index = session.lineRuler.indexForReload
+        let source = working.string
+        let task = Task.detached(priority: .userInitiated) { () throws -> Read in
             try Task.checkCancellation()
-            return try reader(original)
+            let decision = try reader(original)
+            guard case .editable(let file, _) = decision else { return (decision, nil) }
+            try Task.checkCancellation()
+            return (decision, ReloadSelection(from: source, index: index, to: file.text))
         }
         worker = task
         session.changed?(.presentation)
@@ -53,16 +59,16 @@ final class DocumentReload {
             session.reloadRequest = nil
             guard self.stillCurrent(session), isEligible() else { session.changed?(.presentation); return }
             switch result {
-            case .success(let decision) where decision.url != original.url:
+            case .success((let decision, _)) where decision.url != original.url:
                 session.changed?(.presentation)
                 complete(.failed(DocumentFileError.externalConflict(original.url)))
-            case .success(.editable(let file, let horizontal)):
-                session.reload(file, longLines: horizontal)
+            case .success((.editable(let file, let horizontal), let selection)):
+                session.reload(file, longLines: horizontal, placement: selection)
                 complete(.applied)
-            case .success(.preview):
+            case .success((.preview, _)):
                 session.changed?(.presentation)
                 complete(.needsPreview)
-            case .success(.imported):
+            case .success((.imported, _)):
                 session.changed?(.presentation)
                 complete(.failed(DocumentFileError.unsupportedEncoding))
             case .failure(let error):
