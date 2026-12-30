@@ -190,7 +190,7 @@
 "preview.empty" = "Empty text file";
 "preview.complete" = "Complete text preview";
 "preview.prefix" = "Showing only the start of this file";
-"preview.budget" = "Preview limit: 200 KiB of text or 2,000 lines.";
+"preview.budget" = "Find searches only this preview (up to 200 KiB or 2,000 lines).";
 "preview.open_system" = "Open with Default App…";
 "action.reveal_in_finder" = "Show in Finder";
 "preview.unknown_size" = "File size unavailable";

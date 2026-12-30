@@ -234,11 +234,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     @objc private func performTextFinderAction(_ sender: NSMenuItem) {
         // The find bar's field can be first responder. Always search this tab's
         // document, rather than a field editor or another session's text view.
-        guard let session = current, !session.isReadOnly else { return }
-        if session.presentation?.kind == .csv {
-            guard session.presentation?.setShowsStructure(false) == true else { return }
-        }
-        session.textView.performTextFinderAction(sender)
+        current?.presentation?.performFind(sender)
     }
 
     func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
@@ -266,7 +262,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         }
         if current?.isReadOnly == true,
            [#selector(goToLine), #selector(changeLanguage(_:)),
-            #selector(performTextFinderAction(_:)), #selector(indentLines), #selector(unindentLines), #selector(toggleLineComment)].contains(item.action) {
+            #selector(indentLines), #selector(unindentLines), #selector(toggleLineComment)].contains(item.action) {
             return false
         }
         if [#selector(indentLines), #selector(unindentLines), #selector(toggleLineComment)].contains(item.action) {
@@ -283,7 +279,8 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
             return current?.textView.hasMarkedText() == false
         }
         if item.action == #selector(performTextFinderAction(_:)) {
-            return current?.textView.validateUserInterfaceItem(item) ?? false
+            guard let action = NSTextFinder.Action(rawValue: item.tag) else { return false }
+            return current?.presentation?.findTarget(for: action)?.validateUserInterfaceItem(item) ?? false
         }
         return true
     }

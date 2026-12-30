@@ -6,6 +6,71 @@ import XCTest
 /// interaction and system-localized controls still require native acceptance.
 final class EditorFindTests: XCTestCase {
     @MainActor
+    func testReadOnlyFindNeverSearchesTheHiddenSourceOrEnablesReplace() async throws {
+        _ = NSApplication.shared
+        let restorePasteboard = preserveFindPasteboard()
+        defer { restorePasteboard() }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".log")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let needle = "start 预览 🦊"
+        let prefix = needle + "\n" + needle + "\n" + String(repeating: "line\n", count: 1_998)
+        let contents = prefix + "outside " + needle + "\n"
+        try Data(contents.utf8).write(to: url)
+        let session = EditorSession(readOnlyURL: url)
+        defer { session.detach() }
+        let presentation = try XCTUnwrap(session.presentation)
+        let preview = try XCTUnwrap(presentation.preview)
+        let toolbar = EditorToolbar(target: EditorApplication())
+        session.changed = { [weak session] _ in
+            if let session { toolbar.update(for: session) }
+        }
+        toolbar.update(for: session)
+        XCTAssertFalse(toolbar.find.isEnabled)
+        XCTAssertNil(presentation.findTarget(for: .showFindInterface))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(4))
+        while preview.state != .ready, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(preview.state, .ready)
+        XCTAssertTrue(toolbar.find.isEnabled)
+        XCTAssertFalse(toolbar.save.isEnabled)
+        let text = try XCTUnwrap(presentation.findTarget(for: .showFindInterface))
+        XCTAssertTrue(text === preview.textView)
+        XCTAssertTrue(text.usesFindBar)
+        XCTAssertEqual(text.string, prefix)
+        XCTAssertFalse(text.isEditable)
+        func perform(_ action: NSTextFinder.Action) {
+            let item = NSMenuItem(title: "", action: #selector(NSResponder.performTextFinderAction(_:)), keyEquivalent: "")
+            item.tag = action.rawValue
+            presentation.performFind(item)
+        }
+        let first = (prefix as NSString).range(of: needle)
+        let second = (prefix as NSString).range(of: needle, options: .backwards)
+        text.setSelectedRange(first)
+        perform(.setSearchString)
+        perform(.nextMatch)
+        XCTAssertEqual(text.selectedRange(), second)
+        perform(.nextMatch)
+        XCTAssertEqual(text.selectedRange(), first, "Search wraps before the unobserved tail")
+        perform(.previousMatch)
+        XCTAssertEqual(text.selectedRange(), second)
+        for action in [NSTextFinder.Action.showReplaceInterface, .replace, .replaceAndFind, .replaceAll, .replaceAllInSelection] {
+            XCTAssertNil(presentation.findTarget(for: action))
+            perform(action)
+        }
+        XCTAssertEqual(text.string, prefix)
+        XCTAssertTrue(session.textView.string.isEmpty)
+        XCTAssertFalse(session.dirty)
+        XCTAssertEqual(try Data(contentsOf: url), Data(contents.utf8))
+        try Data([0, 0, 0]).write(to: url)
+        await preview.load(url: url)
+        XCTAssertEqual(preview.state, .unavailable)
+        XCTAssertFalse(toolbar.find.isEnabled)
+        XCTAssertNil(presentation.findTarget(for: .nextMatch))
+        XCTAssertTrue(text.string.isEmpty)
+    }
+
+    @MainActor
     func testNativeFindUsesDocumentUnicodeRangesAndPreservesIndependentUndo() async throws {
         _ = NSApplication.shared
         let first = EditorSession()

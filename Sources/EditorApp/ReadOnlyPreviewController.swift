@@ -14,7 +14,7 @@ final class ReadOnlyPreviewController: NSViewController {
         var empty = "Empty text file"
         var complete = "Complete text preview"
         var truncated = "Showing only the start of this file"
-        var budget = "Preview limit: 200 KiB of text or 2,000 lines."
+        var budget = "Find searches only this preview (up to 200 KiB or 2,000 lines)."
         var openWithSystem = "Open with System App…"
         var revealInFinder = "Show in Finder"
         var fileSizeUnknown = "File size unavailable"
@@ -30,7 +30,10 @@ final class ReadOnlyPreviewController: NSViewController {
 
     let textView: NSTextView = ReadOnlyPreviewTextView(usingTextLayoutManager: true)
     private(set) var fileURL: URL?
-    private(set) var state: State = .idle
+    private(set) var state: State = .idle {
+        didSet { if state != oldValue { stateChanged?() } }
+    }
+    var stateChanged: (() -> Void)?
     private(set) var preview: LoadedTextPreview?
     /// Metadata observed immediately before reading; not an atomic disk snapshot.
     private(set) var sourceByteCount: Int64?
@@ -104,6 +107,8 @@ final class ReadOnlyPreviewController: NSViewController {
         textView.isRichText = false
         textView.importsGraphics = false
         textView.allowsUndo = false
+        textView.usesFindBar = true
+        textView.isIncrementalSearchingEnabled = true
         textView.isAutomaticLinkDetectionEnabled = false
         textView.isAutomaticDataDetectionEnabled = false
         EditorTheme.configureSource(textView, preview: true)
@@ -174,6 +179,15 @@ final class ReadOnlyPreviewController: NSViewController {
         sourceByteCount = nil
         displayedByteCount = nil
         errorDescription = nil
+        if let scroll = textView.enclosingScrollView, scroll.isFindBarVisible {
+            // Dismissing a focused find field during Reload otherwise leaves
+            // the window itself handling the next arrow or page-down key.
+            if let window = scroll.window, let responder = window.firstResponder as? NSView,
+               responder.isDescendant(of: scroll) {
+                window.makeFirstResponder(textView)
+            }
+            scroll.isFindBarVisible = false
+        }
         textView.string = ""
         errorMessage.stringValue = ""
         errorMessage.isHidden = true

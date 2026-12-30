@@ -33,6 +33,27 @@ final class DocumentPresentation {
         return showsStructure && kind == .csv ? csv?.tableView : session?.textView
     }
 
+    /// A preview has a separate text view, and the session's unused source
+    /// buffer must never become a target for search or replacement in it.
+    func findTarget(for action: NSTextFinder.Action) -> NSTextView? {
+        guard let session else { return nil }
+        if session.isReadOnly {
+            guard let preview, preview.state == .ready, let bytes = preview.displayedByteCount, bytes > 0 else { return nil }
+            switch action {
+            case .showFindInterface, .nextMatch, .previousMatch, .setSearchString: return preview.textView
+            default: return nil
+            }
+        }
+        guard !session.textView.hasMarkedText(), csv?.hasPendingCellEdit != true else { return nil }
+        return session.textView
+    }
+
+    func performFind(_ sender: NSMenuItem) {
+        guard let action = NSTextFinder.Action(rawValue: sender.tag), let target = findTarget(for: action) else { return }
+        if kind == .csv && !setShowsStructure(false) { return }
+        target.performTextFinderAction(sender)
+    }
+
     func configure() {
         guard let session else { return }
         if let url = session.readOnlyURL {
@@ -50,6 +71,7 @@ final class DocumentPresentation {
                     guard let application = otherApplication(for: url) else { return }
                     workspace.open([url], withApplicationAt: application, configuration: NSWorkspace.OpenConfiguration())
                 })
+            preview?.stateChanged = { [weak session] in session?.changed?(.presentation) }
             rebuild()
             reloadPreview(url)
             return

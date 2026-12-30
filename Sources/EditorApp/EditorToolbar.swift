@@ -88,7 +88,7 @@ final class EditorToolbar: NSObject, NSToolbarDelegate {
         let available = session.presentation?.supportsStructure == true
         reload.isEnabled = session.documentURL != nil && session.reloadRequest == nil && session.saveRequest == nil
         save.isEnabled = !session.isReadOnly && session.saveRequest?.isCancelling != true
-        find.isEnabled = !session.isReadOnly
+        find.isEnabled = !session.isReadOnly || session.presentation?.findTarget(for: .showFindInterface) != nil
         viewMode.isHidden = !available
         if available, let presentation = session.presentation {
             if viewMode.label(forSegment: 1) != presentation.structureTitle {
