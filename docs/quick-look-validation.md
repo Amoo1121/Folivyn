@@ -18,6 +18,13 @@ switches files without closing the controller and verifies the next
 file opens fully expanded. The two network-denied runs exercise the
 controller directly. Finder was checked separately.
 
+The opt-in render check switches from a truncated Python example to
+a complete YAML document in the same controller. It clicks the arrow
+and count, verifies their localized labels and compares the final text
+and file bytes with the fixture. The two README examples show this
+controller with a 490 × 320 point content area. Their output matched
+across two runs with the network disabled.
+
 ## Partial previews in a narrow window, 2026-12-30
 
 At `cff0814`, `./scripts/render-examples.sh` exercises the real

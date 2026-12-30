@@ -16,10 +16,10 @@ has one accessible button labeled with its action and source line. The
 adjacent count is another click target for the same action.
 
 `./scripts/render-examples.sh` drew the welcome, source, table, JSON,
-YAML and partial preview views in both languages with networking denied.
+YAML, partial preview and folded Quick Look views in both languages with networking denied.
 The Quick Look controller also switched between a 320-point light view
 and a 560-point dark view without a change to system settings. The title,
-partial warning and footer fit in both languages. The ten editor images in the
+partial warning and footer fit in both languages. The twelve editor and extension images in the
 [English](../README.md) and [Simplified Chinese](../README.zh-CN.md)
 guides have the same rendered content. Two consecutive runs produced
 byte-identical PNGs. Older Python and CSV images differ from this run

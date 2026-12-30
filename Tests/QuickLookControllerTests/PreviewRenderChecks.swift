@@ -54,6 +54,7 @@ final class PreviewRenderChecks: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
         // Change the same view in place. Any new file read would be a regression.
+        let reader = controller.reader
         controller.reader = { _ in throw CocoaError(.fileReadNoPermission) }
         for (name, mode) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
             window.appearance = try XCTUnwrap(NSAppearance(named: name))
@@ -72,13 +73,73 @@ final class PreviewRenderChecks: XCTestCase {
             }
             XCTAssertGreaterThan(scroll.bounds.height, 150)
             XCTAssertTrue(text.string.hasPrefix(sample))
-            let rep = try XCTUnwrap(root.bitmapImageRepForCachingDisplay(in: root.bounds))
-            root.cacheDisplay(in: root.bounds, to: rep)
-            let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
-            try png.write(to: output.appendingPathComponent("quick-look-" + mode + ".png"),
-                          options: .withoutOverwriting)
+            try render(root, to: output.appendingPathComponent("quick-look-" + mode + ".png"))
         }
         XCTAssertEqual(try Data(contentsOf: file), source)
+        controller.reader = reader
+        let config = file.deletingPathExtension().appendingPathExtension("yaml")
+        let yaml = """
+        network:
+          region: atlantic
+          notifications:
+            enabled: true
+            timezone: Europe/Lisbon
+            threshold: 20
+          stations:
+            - name: Harbor Point
+              sensors:
+                humidity: 68
+                temperature: 19.1
+        archive:
+          format: csv
+        """
+        let data = Data(yaml.utf8)
+        try data.write(to: config, options: .withoutOverwriting)
+        defer { try? FileManager.default.removeItem(at: config) }
+        let result: Error? = await withCheckedContinuation { reply in
+            controller.preparePreviewOfFile(at: config) { reply.resume(returning: $0) }
+        }
+        XCTAssertNil(result)
+        let view = try XCTUnwrap(text as? FoldingTextView)
+        guard storage.length > 0 else { return XCTFail("Missing YAML preview") }
+        let limit = ContinuousClock.now.advanced(by: .seconds(3))
+        while !view.canPerformFold(.fold) ||
+                storage.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor != EditorTheme.key {
+            guard ContinuousClock.now < limit else { return XCTFail("Missing YAML controls or colors") }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertTrue(notice.isHidden)
+        XCTAssertFalse(view.canPerformFold(.unfoldAll))
+        XCTAssertFalse(view.isEditable)
+        let size = NSSize(width: 490, height: 320)
+        controller.preferredContentSize = size
+        window.setContentSize(size)
+        window.layoutIfNeeded()
+        root.layoutSubtreeIfNeeded()
+        func button(_ id: String) throws -> NSButton {
+            try XCTUnwrap(view.subviews.compactMap { $0 as? NSButton }.first { $0.accessibilityIdentifier() == id })
+        }
+        let arrow = try button("source-fold-3")
+        XCTAssertEqual(arrow.accessibilityLabel(), english ? "Fold at line 3" : "折叠第 3 行")
+        arrow.performClick(nil)
+        root.layoutSubtreeIfNeeded()
+        let count = try button("source-expand-3")
+        XCTAssertEqual(count.accessibilityLabel(), english ? "Unfold at line 3" : "展开第 3 行")
+        XCTAssertTrue(view.canPerformFold(.unfoldAll))
+        XCTAssertTrue(view.visibleRect.contains(count.frame))
+        try render(root, to: output.appendingPathComponent("quick-look-folded.png"))
+        count.performClick(nil)
+        XCTAssertFalse(view.canPerformFold(.unfoldAll))
+        XCTAssertEqual(view.string, yaml)
+        XCTAssertEqual(try Data(contentsOf: config), data)
+    }
+
+    @MainActor
+    private func render(_ root: NSView, to url: URL) throws {
+        let rep = try XCTUnwrap(root.bitmapImageRepForCachingDisplay(in: root.bounds))
+        root.cacheDisplay(in: root.bounds, to: rep)
+        let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+        try png.write(to: url, options: .withoutOverwriting)
     }
 }
 #endif

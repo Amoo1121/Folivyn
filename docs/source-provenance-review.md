@@ -150,7 +150,7 @@ six per document design. `Resources/Info.plist` maps 32 declarations to
 
 ## Source folding
 
-The changes from `b93fb6d` through `7546a5e` add a local UTF-16 scanner
+The changes from `b93fb6d` through `0c05b0c` add a local UTF-16 scanner
 and a TextKit 2 paragraph filter shared with Quick Look. The implementation
 uses macOS SDK interfaces for text layout, controls and accessibility.
 No parser, grammar, example implementation or third-party package was
@@ -162,9 +162,9 @@ clearance.
 
 The README images in `docs/images` are for documentation. The application
 icon and document lineup come from the same local drawing code as the app.
-The remaining images show Folivyn's own tab strip, editing area and status
-bar. The native title bar and desktop are outside the capture.
-`scripts/render-examples.sh` runs `WindowRenderChecks` with network access
-denied, using the Python, CSV, JSON and YAML fixtures in that test file.
+Other images show Folivyn's editing area or its Quick Look controller.
+The native title bar and desktop are outside the capture.
+`scripts/render-examples.sh` runs `WindowRenderChecks` and `PreviewRenderChecks`
+with network access denied, using their Python, CSV, JSON and YAML fixtures.
 The readings are invented. AppKit supplies standard controls and typography.
 No screenshots of third-party apps or personal documents were used.

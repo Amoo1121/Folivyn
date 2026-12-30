@@ -99,7 +99,9 @@ The main window also offers read-only previews bounded to **200 KiB** or **2,000
 
 Launch the built app once. In Finder, select a file and press Space. The **Folivyn · Read-only preview** header identifies this extension. **Partial preview** means you are seeing only the beginning of the file. The footer shows the encoding and the limit of 200 KiB or 2,000 lines.
 
-JSON, JSONC and YAML open fully expanded in Folivyn’s preview. Click a chevron to collapse a block. Click the chevron or the hidden line count to expand it. Closing the preview clears the folds.
+When Finder uses Folivyn for JSON or YAML, the preview starts fully expanded. Click a chevron to collapse a block. Click the chevron or the hidden line count to expand it. Reopening the file starts a fresh preview.
+
+<img src="docs/images/quick-look.png" width="490" alt="Read-only YAML in Quick Look with notifications folded and sensor values visible">
 
 macOS chooses the preview provider separately from the default editor. For example, Finder displayed a system table for CSV even when double-clicking the file opened Folivyn. The app never changes your defaults. See [Quick Look setup and verification](docs/quick-look-validation.md) for registration and tested file types.
 

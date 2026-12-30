@@ -99,7 +99,9 @@ open "build/Folivyn.app"
 
 首次启动 Folivyn 后，在访达中选中文件，按空格键。顶部显示 **Folivyn · 只读预览** 时，说明正在使用内置扩展。看到**部分预览**时，窗口只显示文件开头。底部会标明编码和预览上限，最多 200 KiB 或 2,000 行。
 
-用 Folivyn 预览 JSON、JSONC 或 YAML 时，内容默认展开。点左侧箭头收起一段，点箭头或显示的行数再展开。关闭预览后，折叠状态随之清除。
+访达调用 Folivyn 预览 JSON 或 YAML 时，内容默认展开。点左侧箭头收起一段，点箭头或显示的行数再展开。再次打开文件时，预览会重新展开。
+
+<img src="docs/images/quick-look.zh-CN.png" width="490" alt="Quick Look 中的 YAML 只读预览，通知设置已折叠，传感器读数保持可见">
 
 macOS 分别选择预览器和默认编辑器。例如，实测 CSV 按空格显示系统表格，双击则在 Folivyn 中打开。应用不会主动更改默认打开方式。详见 [Quick Look 设置与实测结果](docs/quick-look-validation.md)。
 
