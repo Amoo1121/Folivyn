@@ -22,6 +22,8 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     private var sessions: [EditorSession] { documents.sessions }
     private var mayTerminate = false
     private var terminationPending = false
+    private var quitAfterSave = false
+    private var closingAfterSave = Set<UUID>()
     private var recoveryOperationPending = false
     private var recovery: DraftRecoveryCoordinator?
     private var recoveryIssues = Set<UUID>()
@@ -72,7 +74,20 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     func applicationDidBecomeActive(_ notification: Notification) { checkDiskChanges() }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard !terminationPending, !recoveryOperationPending, window?.attachedSheet == nil else { return .terminateCancel }
+        guard !terminationPending, !quitAfterSave, !recoveryOperationPending,
+              window?.attachedSheet == nil else { return .terminateCancel }
+        let pending = DocumentSave.Pending(in: sessions)
+        if !pending.isEmpty {
+            quitAfterSave = true
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let finished = await pending.finish()
+                quitAfterSave = false
+                // Re-enter the ordinary close checks, including any new edits.
+                if finished, window.attachedSheet == nil, NSApp.modalWindow == nil { NSApp.terminate(nil) }
+            }
+            return .terminateCancel
+        }
         guard mayTerminate || confirmCloseAll() else { return .terminateCancel }
         opening.cancel()
         for session in sessions { session.reloadRequest?.cancel() }
@@ -142,6 +157,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         addAction(L10n.text(.recoverDrafts), #selector(recoverDrafts), "", to: file)
         file.addItem(.separator())
         addAction(L10n.text(.save), #selector(saveDocument), "s", to: file)
+        addAction(L10n.text(.cancelSave), #selector(cancelSave), "", to: file)
         addAction(L10n.text(.saveAs), #selector(saveDocumentAs), "s", modifiers: [.command, .shift], to: file)
         addAction(L10n.text(.exportCopy), #selector(exportCopy), "", to: file)
         addAction(L10n.text(.reloadFromDisk), #selector(reloadDocument), "r", to: file)
@@ -240,7 +256,12 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
             }
             return true
         }
-        if [#selector(saveDocument), #selector(saveDocumentAs), #selector(exportCopy)].contains(item.action) {
+        if item.action == #selector(saveDocument) {
+            return !quitAfterSave && current?.saveRequest?.isCancelling != true &&
+                (current.map(DocumentOperations.canCapture) ?? false)
+        }
+        if item.action == #selector(cancelSave) { return current?.saveRequest?.isCancelling == false }
+        if [#selector(saveDocumentAs), #selector(exportCopy)].contains(item.action) {
             return current.map(DocumentOperations.isReady) ?? false
         }
         if item.action == #selector(reloadDocument) {
@@ -302,7 +323,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         }
         session.recoveryChanged = { [weak self, weak session] in
             guard let self, let session, !session.isReadOnly else { return }
-            if session.dirty { recovery?.schedule(documentID: session.id) }
+            if session.needsRecovery { recovery?.schedule(documentID: session.id) }
             else { recovery?.clear(documentID: session.id) }
         }
         session.startFileObservation()
@@ -459,7 +480,46 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         }
     }
 
-    @objc func saveDocument() { if let session = current { _ = save(session, saveAs: false) } }
+    @objc func saveDocument() {
+        guard let session = current, !quitAfterSave, !terminationPending,
+              window.attachedSheet == nil, NSApp.modalWindow == nil else { return }
+        guard session.file != nil else { _ = save(session, saveAs: false); return }
+        DocumentSave.submit(session, among: sessions, finished: { [weak self, weak session] in
+            if let url = session?.documentURL { self?.recentFiles.noteSuccessfulOpen(url) }
+        }) { [weak self, weak session] error in
+            guard let self, let session else { return }
+            presentWriteError(error, for: session)
+        }
+    }
+
+    @objc private func cancelSave() { current?.saveRequest?.cancel() }
+
+    private func presentWriteError(_ error: Error, for session: EditorSession) {
+        guard !terminationPending, !mayTerminate, sessions.contains(where: { $0 === session }) else { return }
+        if window.attachedSheet != nil || NSApp.modalWindow != nil {
+            Task { @MainActor [weak self, weak session] in
+                try? await Task.sleep(for: .milliseconds(150))
+                if let session { self?.presentWriteError(error, for: session) }
+            }
+            return
+        }
+        if current !== session {
+            showMessage(documents.title(for: session), error.localizedDescription)
+        } else if case DocumentFileError.externalConflict = error {
+            if offerSaveAs() { _ = save(session, saveAs: true) }
+        } else if case DocumentFileError.tooLarge = error {
+            offerExport(session, encoding: session.saveEncoding)
+        } else { showError(error) }
+    }
+
+    private func offerSaveAs() -> Bool {
+        let alert = NSAlert()
+        alert.messageText = L10n.text(.conflictTitle)
+        alert.informativeText = L10n.text(.conflictMessage)
+        alert.addButton(withTitle: L10n.text(.cancel))
+        alert.addButton(withTitle: L10n.text(.saveAs))
+        return alert.runModal() == .alertSecondButtonReturn
+    }
     @objc private func saveDocumentAs() { if let session = current { _ = save(session, saveAs: true) } }
     @objc private func exportCopy() {
         guard let session = current else { return }
@@ -509,12 +569,7 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
                 if showPanel { window.makeFirstResponder(session.presentation?.preferredResponder) }
                 return true
             } catch DocumentFileError.externalConflict {
-                let alert = NSAlert()
-                alert.messageText = L10n.text(.conflictTitle)
-                alert.informativeText = L10n.text(.conflictMessage)
-                alert.addButton(withTitle: L10n.text(.cancel))
-                alert.addButton(withTitle: L10n.text(.saveAs))
-                guard alert.runModal() == .alertSecondButtonReturn else { return false }
+                guard offerSaveAs() else { return false }
                 showPanel = true
             } catch DocumentOperationError.originalDestination {
                 showMessage(L10n.text(.copyLocationTitle), L10n.text(.draftNewFile))
@@ -695,9 +750,20 @@ final class EditorApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     }
 
     @objc private func closeTab() {
-        guard window.attachedSheet == nil else { return }
+        guard window.attachedSheet == nil, !quitAfterSave, !terminationPending else { return }
         guard let session = current else { return }
         if sessions.count == 1 { window.performClose(nil); return }
+        if let pending = session.saveRequest {
+            guard closingAfterSave.insert(session.id).inserted else { return }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let finished = await pending.finish()
+                closingAfterSave.remove(session.id)
+                if finished, current === session, NSApp.modalWindow == nil { closeTab() }
+            }
+            return
+        }
+        guard !closingAfterSave.contains(session.id) else { return }
         guard confirmClose(session) else { return }
         recovery?.clear(documentID: session.id)
         documents.remove(session)

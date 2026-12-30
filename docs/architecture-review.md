@@ -35,20 +35,19 @@ UTF-8 conversion](resource-validation.md#changed-files-and-the-save-panel),
 the median Save fell from 58.2 ms to 35.4 and 33.7 ms in separate runs.
 No permission, identity, metadata, sync or conflict check was removed.
 
-### Remaining decisions
+### Follow-up measurements and remaining decisions
 
-- Test **ordinary Save** and destination capture on slower storage.
-  Both still run synchronously on the main thread. If the UI stalls,
-  move file work behind an immutable source and destination snapshot, keep editing
-  available, and only mark the saved revision clean. A simultaneous edit,
-  cancellation, close or quit must be a tested case before switching.
-- Preserve exact content checks and bounded syntax work. Consider incremental
-  indexing or an alternative text store only if recorded large-file edits
-  or real-world inputs repeatedly miss the interaction budget.
-- Validate process startup, visible input latency, accessibility and the
-  minimum system on target hardware. Offscreen rendering is useful for
-  comparing changes but cannot establish these release gates. See the
-  [current acceptance map](implementation-status.md).
+- [Foreground timing](resource-validation.md) measured a 17.2 ms P95
+  for AppKit key events to draw on the original 10 MiB sample.
+  [A line index update](navigation-validation.md) keeps the gutter
+  available after that sample grows past the open limit.
+- Existing-file Save [runs in the background](save-destination-validation.md)
+  with an immutable snapshot. A stalled worker no longer blocks typing.
+  Destination capture in native Save As remains synchronous so that the
+  chosen snapshot precedes Replace. Measure that panel on slower storage.
+- Retest on macOS 14 hardware and with more assistive workflows.
+  The current [VoiceOver smoke test](input-boundaries-validation.md)
+  covers a limited set of controls.
 
 ## Initial evidence
 

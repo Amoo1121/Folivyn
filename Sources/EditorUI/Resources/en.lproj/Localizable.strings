@@ -54,6 +54,8 @@
 "status.new_document" = "New document";
 "status.opening_file" = "Opening “%@”…";
 "status.reloading" = "Reloading…";
+"status.saving" = "Saving…";
+"action.cancel_save" = "Cancel Save";
 "dialog.open.message" = "Edit text or code files up to %ld MiB. Larger files open as a limited read-only preview.";
 "dialog.save_copy.title" = "Save a Copy of Your Changes";
 "dialog.save.title" = "Save File";

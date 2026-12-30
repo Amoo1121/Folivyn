@@ -87,8 +87,8 @@ final class EditorWindowContent: NSView {
         guard current === session else { return }
         if window.representedURL != session.documentURL { window.representedURL = session.documentURL }
         if window.isDocumentEdited != dirty { window.isDocumentEdited = dirty }
-        reloadButton.isEnabled = session.documentURL != nil && session.reloadRequest == nil
-        saveButton.isEnabled = !session.isReadOnly
+        reloadButton.isEnabled = session.documentURL != nil && session.reloadRequest == nil && session.saveRequest == nil
+        saveButton.isEnabled = !session.isReadOnly && session.saveRequest?.isCancelling != true
         viewMode.isHidden = session.presentation?.supportsStructure != true
         if !viewMode.isHidden {
             viewMode.setLabel(session.presentation?.structureTitle ?? "", forSegment: 1)
@@ -123,7 +123,8 @@ final class EditorWindowContent: NSView {
         if session.syntax.isLimited { parts.append(L10n.text(session.syntax.isDense ? .denseSyntax : .largeText)) }
         if session.usesLongLineLayout { parts.append(L10n.text(.longLineLayout)) }
         if dirty { parts.append(L10n.text(.unsaved)) }
-        if session.reloadRequest != nil { parts.append(L10n.text(.reloading)) }
+        if session.saveRequest != nil { parts.append(L10n.text(.saving)) }
+        else if session.reloadRequest != nil { parts.append(L10n.text(.reloading)) }
         else if session.diskChanged { parts.append(L10n.text(.diskChanged)) }
         parts.append(path ?? L10n.text(.newDocument))
         return parts.joined(separator: "  ·  ")

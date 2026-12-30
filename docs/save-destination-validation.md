@@ -1,5 +1,32 @@
 # Save destination consent and race validation
 
+## Ordinary Save while editing, 2026-12-30
+
+For an open file, Save captures an immutable copy of the text and
+the original path and disk snapshot. Encoding, validating the path,
+comparing the current bytes, staging, sync and replacement run on a worker.
+A repeated Save keeps at most one additional requested snapshot. Each
+success becomes the next expected disk version. Changes after the most
+recent request remain unsaved. Close and Quit wait for the outcome, then
+repeat the unsaved check. A failed write drops queued requests, leaves
+the live text alone and cancels that close. Cancellation is cooperative.
+A rename that has already succeeded is reflected in the baseline.
+
+The tests block a writer for 200 ms and exercise editing, repeated saves,
+canonical Unicode equivalents, Undo, draft recovery, two-tab conflicts
+and cancellation before and after replacement. A controlled pause
+isolates the scheduling behavior. Physical slow devices and cloud storage
+remain unmeasured. Save As, the synchronous filename confirmation callback,
+the reload-copy path and saving from a close prompt retain their modal flow.
+
+In the network-denied Simplified Chinese Release, typing one extra
+character in a 10 MiB file kept Go to Line available. Save offered
+export. Cancelling, changing the first byte at the original length,
+then pressing Command-S and Command-W closed only that tab. A byte
+comparison verified the entire file. Pasting Chinese and emoji into
+a second file, then pressing Command-S and Command-Q, retained the UTF-8
+BOM and CRLF exactly. The isolated recovery folder contained only its lock.
+
 ## Mounted APFS checks, 2026-12-30
 
 Run `./scripts/verify-volumes.sh` on macOS to build an opt-in Release

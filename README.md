@@ -87,6 +87,11 @@ File > Open Recent reopens successfully read files. Drop local regular files int
 
 Use `⌘L` to jump to a logical line; soft wrapping does not add line numbers. The status bar reports existing line endings without converting them. Edit > Convert Line Endings explicitly converts CR/LF/CRLF in the whole document to LF, CRLF, or CR as one undoable edit; it does not save the file. Edit > Language overrides filename detection for the current tab, including an explicit Plain text option. `⌘]` / `⌘[` add / remove four-space indentation, and `⌘/` toggles the language's line comment. JSON and plain text do not guess a comment syntax.
 
+For files already on disk, `⌘S` saves a snapshot in the background.
+Continue editing while it writes. Press `⌘S` again to queue the latest
+changes. **File → Cancel Save** can stop a pending write until final
+replacement. Closing the tab or quitting waits for the result.
+
 Save and Save As panels include an encoding selector for UTF-8, UTF-8 BOM,
 and UTF-16 LE/BE BOM. The default preserves the document's encoding. Ordinary
 Save keeps that encoding; cancelling a panel changes neither the document nor

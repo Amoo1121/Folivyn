@@ -126,6 +126,8 @@ public enum L10n {
         case draftNewFile = "dialog.draft.new_file"
         case openingFile = "status.opening_file"
         case reloading = "status.reloading"
+        case saving = "status.saving"
+        case cancelSave = "action.cancel_save"
         case saveCopyTitle = "dialog.save_copy.title"
         case saveTitle = "dialog.save.title"
         case alreadyOpenTitle = "dialog.already_open.title"
